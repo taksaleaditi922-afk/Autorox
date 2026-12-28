@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { setUnauthenticated } from '../redux/authSlice';
+import { showToast } from '../redux/uiSlice';
 import Layout from '../layouts/Layout';
 import ProtectedRoute from './ProtectedRoute';
 import Toast from './Toast';
@@ -11,6 +12,10 @@ import Loader from './Loader';
 // Pages load on demand. Shipping every screen in the first bundle made the
 // app — and the estimate workflow in particular — slow to become interactive.
 const Login = lazy(() => import('../pages/Login/Login'));
+const Signup = lazy(() => import('../pages/Signup/Signup'));
+const Team = lazy(() => import('../pages/Team/Team'));
+const Account = lazy(() => import('../pages/Account/Account'));
+const Platform = lazy(() => import('../pages/Platform/Platform'));
 // Customer-facing approval page — opened from a link, so it must render without a session.
 const PublicApproval = lazy(() => import('../pages/PublicApproval/PublicApproval'));
 const Dashboard = lazy(() => import('../pages/Dashboard/Dashboard'));
@@ -41,7 +46,11 @@ export default function App() {
   // example, an old access token remains but its cookie has expired), keep
   // Redux in sync with cleared storage so ProtectedRoute returns to login.
   useEffect(() => {
-    const handleSessionExpired = () => dispatch(setUnauthenticated());
+    const handleSessionExpired = (event: Event) => {
+      dispatch(setUnauthenticated());
+      const reason = (event as CustomEvent)?.detail?.reason;
+      if (reason) dispatch(showToast({ severity: 'error', message: reason }));
+    };
     window.addEventListener('auth:logout', handleSessionExpired);
 
     return () => window.removeEventListener('auth:logout', handleSessionExpired);
@@ -61,6 +70,7 @@ export default function App() {
         <Suspense fallback={<Loader label="Loading…" />}>
           <Routes>
             <Route path="/login" element={isAuth ? <Navigate to="/" replace /> : <Login />} />
+            <Route path="/signup" element={isAuth ? <Navigate to="/" replace /> : <Signup />} />
             {/* No ProtectedRoute: the token in the URL is the credential. */}
             <Route path="/approval/:token" element={<PublicApproval />} />
             <Route
@@ -89,6 +99,9 @@ export default function App() {
               <Route path="/part-orders/bulk/new" element={<CreateBulkOrder />} />
               <Route path="/part-orders/bulk/:id/edit" element={<CreateBulkOrder />} />
               <Route path="/settings" element={<Settings />} />
+              <Route path="/team" element={<Team />} />
+              <Route path="/account" element={<Account />} />
+              <Route path="/platform" element={<Platform />} />
               <Route path="/counter-sale" element={<SellProducts />} />
               <Route path="/counter-sale/new" element={<CounterSaleWizard />} />
               <Route path="/counter-sale/:id" element={<BillDetails />} />

@@ -1,5 +1,6 @@
 import { serviceRevision, approvalExpired } from '../utils/jobApproval.js';
 import crypto from 'crypto';
+import mongoose from 'mongoose';
 import JobCard, {
   JOB_STATUS,
   STATUS_VALUES,
@@ -22,8 +23,11 @@ import {
   type JobCardTotals,
 } from '../utils/jobCardMath.js';
 import { sendCustomerUpdate, type NotificationChannel } from './notifications.js';
+import { getBusinessProfile } from './settingsService.js';
+import { assertWithinLimit } from './tenantService.js';
 import env from '../config/env.js';
 import ApiError from '../utils/ApiError.js';
+import { issuedFromLines, linesFromIssued, moveInventory, plainLines } from './inventoryStockService.js';
 
 const SORTABLE = [
   'jobCardNumber',
@@ -281,6 +285,8 @@ export const createJobCard = async (payload: any, actor: any): Promise<any> => {
   const body = payload;
   const who = actor?.email || actor?.username || 'System';
 
+  await assertWithinLimit('jobCardsPerMonth');
+
   const jobCardNumber = body.jobCardNumber || generateJobCardNumber();
   const isDraft = body.isDraft === true || body.submitMode === 'draft';
 
@@ -311,6 +317,8 @@ export const createJobCard = async (payload: any, actor: any): Promise<any> => {
 
   const jobCard = new JobCard({
     ...body,
+    stockIssued: [],
+    stockIssuedAt: null,
     services: lines,
     financials: { grandTotal: money.grandTotal, totalAdvancePaid: money.orderSummary.advanceDeducted, balanceDue: money.orderSummary.balanceDue },
     orderSummary: money.orderSummary,
@@ -364,8 +372,12 @@ const ARRAY_FIELDS = ['inspectionReport', 'reminders'];
 const SCALAR_FIELDS = ['notes', 'source', 'paymentStatus', 'isDraft'];
 
 // PUT /api/jobcards/:id
-export const updateJobCard = async (routeParams: any, payload: any, actor: any): Promise<any> => {
-  const jobCard = await JobCard.findById(routeParams.id);
+// Runs in a transaction because editing a delivered job's parts moves stock.
+export const updateJobCard = async (routeParams: any, payload: any, actor: any): Promise<any> =>
+  mongoose.connection.transaction((session) => applyJobCardUpdate(routeParams, payload, actor, session));
+
+async function applyJobCardUpdate(routeParams: any, payload: any, actor: any, session: mongoose.ClientSession): Promise<any> {
+  const jobCard = await JobCard.findById(routeParams.id).session(session);
   if (!jobCard) throw new ApiError(404, 'Job card not found');
 
   const who = actor?.email || 'System';
@@ -482,11 +494,52 @@ export const updateJobCard = async (routeParams: any, payload: any, actor: any):
     });
   }
 
+  // Parts already issued to a delivered job: move only the difference.
+  // (lineSignature ignores which inventory item a line is, so compare quantities instead.)
+  if (jobCard.stockIssuedAt && patch.services !== undefined) {
+    const issued = issuedFromLines(plainLines(jobCard.services));
+    await moveInventory(
+      linesFromIssued(jobCard.stockIssued as any[]),
+      linesFromIssued(issued),
+      stockSourceOf(jobCard),
+      actor,
+      session,
+      `Job card ${jobCard.jobCardNumber} edited after delivery`
+    );
+    jobCard.stockIssued = issued as any;
+  }
+
   jobCard.updatedBy = who;
   jobCard.audit.push({ action: 'Updated', by: who, at: new Date() });
-  await jobCard.save();
+  await jobCard.save({ session });
   return { success: true, data: jobCard };
-};
+}
+
+const stockSourceOf = (jobCard: any) => ({ kind: 'Job Card' as const, id: jobCard._id, number: jobCard.jobCardNumber });
+
+/** Take a job's inventory parts out of stock (on delivery). */
+async function issueJobStock(jobCard: any, actor: any, session: mongoose.ClientSession) {
+  const who = actor?.email || 'System';
+  const issued = issuedFromLines(plainLines(jobCard.services));
+  await moveInventory([], linesFromIssued(issued), stockSourceOf(jobCard), actor, session, `Job card ${jobCard.jobCardNumber} delivered`);
+  jobCard.stockIssued = issued;
+  jobCard.stockIssuedAt = new Date();
+  if (issued.length) {
+    jobCard.audit.push({ action: 'Parts taken out of stock', by: who, at: new Date(), details: `${issued.length} inventory item(s) on delivery` });
+  }
+}
+
+/** Put back whatever a delivered job took out of stock (reopened, cancelled or deleted). */
+async function returnJobStock(jobCard: any, actor: any, session: mongoose.ClientSession, reason: string) {
+  const who = actor?.email || 'System';
+  const issued = (jobCard.stockIssued || []) as any[];
+  await moveInventory(linesFromIssued(issued), [], stockSourceOf(jobCard), actor, session, `Job card ${jobCard.jobCardNumber} ${reason}`);
+  if (issued.length) {
+    jobCard.audit.push({ action: 'Parts put back in stock', by: who, at: new Date(), details: `${issued.length} inventory item(s), job card ${reason}` });
+  }
+  jobCard.stockIssued = [];
+  jobCard.stockIssuedAt = null;
+}
 
 /** Record (or clear, with amount 0) the advance against the order. */
 function applyAdvance(jobCard: any, input: any, who: string) {
@@ -560,8 +613,17 @@ export const deleteJobCard = async (routeParams: any, filters: any, actor: any):
     );
   }
 
-  await jobCard.deleteOne();
-  return { success: true, message: 'Job card deleted' };
+  if (!jobCard.stockIssuedAt) {
+    await jobCard.deleteOne();
+    return { success: true, message: 'Job card deleted' };
+  }
+  await mongoose.connection.transaction(async (session) => {
+    const fresh: any = await JobCard.findById(jobCard._id).session(session);
+    if (!fresh) return;
+    if (fresh.stockIssuedAt) await returnJobStock(fresh, actor, session, 'deleted');
+    await fresh.deleteOne({ session });
+  });
+  return { success: true, message: 'Job card deleted; its parts were put back in stock' };
 };
 
 // PATCH /api/jobcards/:id/status
@@ -570,22 +632,33 @@ export const updateJobCardStatus = async (routeParams: any, payload: any, actor:
   if (!status || !STATUS_VALUES.includes(status)) {
     throw new ApiError(400, `Status must be one of: ${STATUS_VALUES.join(', ')}`);
   }
-  const jobCard = await JobCard.findById(routeParams.id);
-  if (!jobCard) throw new ApiError(404, 'Job card not found');
+  return mongoose.connection.transaction(async (session) => {
+    const jobCard: any = await JobCard.findById(routeParams.id).session(session);
+    if (!jobCard) throw new ApiError(404, 'Job card not found');
 
-  jobCard.status = status;
-  jobCard.statusHistory.push({
-    status,
-    changedBy: actor?.email || 'System',
-    changedAt: new Date(),
-    notes: notes || `Status changed to ${status}`,
+    // Delivery takes the job's inventory parts out of stock; moving a delivered
+    // job to any other status (reopened, cancelled...) puts them back.
+    const delivering = status === JOB_STATUS.DELIVERED;
+    if (delivering && jobCard.status !== JOB_STATUS.DELIVERED && !jobCard.stockIssuedAt) {
+      await issueJobStock(jobCard, actor, session);
+    } else if (!delivering && jobCard.stockIssuedAt) {
+      await returnJobStock(jobCard, actor, session, `moved to ${status}`);
+    }
+
+    jobCard.status = status;
+    jobCard.statusHistory.push({
+      status,
+      changedBy: actor?.email || 'System',
+      changedAt: new Date(),
+      notes: notes || `Status changed to ${status}`,
+    });
+    if (status === JOB_STATUS.DELIVERED && !jobCard.service.actualDelivery) {
+      jobCard.service.actualDelivery = new Date();
+    }
+    jobCard.updatedBy = actor?.email || 'System';
+    await jobCard.save({ session });
+    return { success: true, data: jobCard, message: `Status updated to ${status}` };
   });
-  if (status === JOB_STATUS.DELIVERED && !jobCard.service.actualDelivery) {
-    jobCard.service.actualDelivery = new Date();
-  }
-  jobCard.updatedBy = actor?.email || 'System';
-  await jobCard.save();
-  return { success: true, data: jobCard, message: `Status updated to ${status}` };
 };
 
 // PATCH /api/jobcards/:id/assign-advisor
@@ -691,6 +764,7 @@ export const shareApproval = async (routeParams: any, payload: any, actor: any):
   await jobCard.save();
 
   const link = `${env.publicUrl.replace(/\/$/, '')}/approval/${token}`;
+  const business = await getBusinessProfile();
   const delivery = await sendCustomerUpdate({
     to: jobCard.customer?.phone,
     email: jobCard.customer?.email,
@@ -699,7 +773,7 @@ export const shareApproval = async (routeParams: any, payload: any, actor: any):
     channels,
     reference: jobCard.jobCardNumber,
     link,
-    body: `${env.business.name} - Job ${jobCard.jobCardNumber}. Hi ${jobCard.customer?.name || 'there'}, please review and approve the service list for ${jobCard.vehicle?.registrationNumber || 'your vehicle'} (₹${jobCard.grandTotal}): ${link}`,
+    body: `${business.name} - Job ${jobCard.jobCardNumber}. Hi ${jobCard.customer?.name || 'there'}, please review and approve the service list for ${jobCard.vehicle?.registrationNumber || 'your vehicle'} (₹${jobCard.grandTotal}): ${link}`,
   });
 
   return {

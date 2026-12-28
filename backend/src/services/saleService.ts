@@ -1,8 +1,12 @@
+import mongoose from 'mongoose';
 import Sale, { SALE_STATUSES } from '../models/Sale.js';
 import Product from '../models/Product.js';
 import StockTransaction from '../models/StockTransaction.js';
 import { generateBillNumber } from '../utils/generators.js';
 import ApiError from '../utils/ApiError.js';
+import { computeJobCardTotals, round2 } from '../utils/jobCardMath.js';
+import { normaliseServiceLines } from './jobCardService.js';
+import { moveInventory, plainLines } from './inventoryStockService.js';
 
 const computeBilling = (items, discount, taxRate) => {
   const subtotal = (items || []).reduce((s, item) => s + item.quantity * item.unitPrice, 0);
@@ -232,6 +236,9 @@ export const getSale = async (routeParams: any): Promise<any> => {
 export const updateSale = async (routeParams: any, payload: any, actor: any): Promise<any> => {
   const sale = await Sale.findById(routeParams.id).populate('items.productId');
   if (!sale) throw new ApiError(404, 'Sale not found');
+  if (sale.source === 'counter-sale') {
+    throw new ApiError(400, 'Edit counter sales from the Counter Sale page');
+  }
   if (sale.payment.status === 'Paid') {
     throw new ApiError(400, 'Paid bills cannot be edited');
   }
@@ -375,6 +382,16 @@ export const deleteSale = async (routeParams: any, actor: any): Promise<any> => 
     throw new ApiError(400, 'Cancelled bills cannot be deleted');
   }
 
+  if (sale.source === 'counter-sale') {
+    return mongoose.connection.transaction(async (session) => {
+      const fresh: any = await Sale.findById(sale._id).session(session);
+      if (!fresh) throw new ApiError(404, 'Sale not found');
+      await returnCounterStock(fresh, actor, session, `Counter sale ${fresh.billNumber} deleted`);
+      await fresh.deleteOne({ session });
+      return { success: true, message: 'Bill deleted' };
+    });
+  }
+
   // Restore stock
   const user = actor || {};
   for (const item of sale.items || []) {
@@ -406,6 +423,21 @@ export const updateSaleStatus = async (routeParams: any, payload: any, actor: an
   if (!sale) throw new ApiError(404, 'Sale not found');
   if (!SALE_STATUSES.includes(payload.status)) {
     throw new ApiError(400, `Status must be one of: ${SALE_STATUSES.join(', ')}`);
+  }
+  if (sale.source === 'counter-sale') {
+    // Paid / part paid follow the payments recorded; the only manual change is cancelling.
+    if (payload.status !== 'Cancelled') throw new ApiError(400, 'Record a payment to change a counter sale\'s payment status');
+    if (sale.payment.status === 'Paid') throw new ApiError(400, 'Cannot cancel a paid bill');
+    return mongoose.connection.transaction(async (session) => {
+      const fresh: any = await Sale.findById(sale._id).session(session);
+      if (!fresh) throw new ApiError(404, 'Sale not found');
+      if (fresh.payment.status !== 'Cancelled') {
+        await returnCounterStock(fresh, actor, session, `Counter sale ${fresh.billNumber} cancelled`);
+        fresh.payment.status = 'Cancelled';
+        await fresh.save({ session });
+      }
+      return { success: true, data: fresh };
+    });
   }
   if (payload.status === 'Cancelled') {
     if (sale.payment.status === 'Paid') {
@@ -489,6 +521,186 @@ export const getPaymentHistory = async (routeParams: any): Promise<any> => {
   if (!sale) throw new ApiError(404, 'Sale not found');
   return { success: true, data: sale.payment.paymentHistory || [] };
 };
+
+// ---------------------------------------------------------------- counter sales
+// Bills made in the Counter Sale wizard. They use the same lines and pricing
+// engine as job cards, so the saved bill matches what the wizard showed.
+
+// The first five are the choices the wizard offers (AdvancePaymentModal).
+export const COUNTER_PAYMENT_METHODS = Object.freeze(['Cash', 'UPI', 'Credit/Debit', 'Net Banking', 'Cheque', 'Card', 'Bank Transfer', 'Other']);
+
+const money = (value: unknown): number => {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? round2(n) : 0;
+};
+const text = (value: unknown, max = 300): string => String(value ?? '').trim().slice(0, max);
+const validDate = (value: unknown): Date | null => {
+  if (!value) return null;
+  const d = new Date(value as any);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+
+/** Indian financial year code: April 2026 to March 2027 is "2627". */
+export function financialYearCode(date = new Date()): string {
+  const start = date.getMonth() >= 3 ? date.getFullYear() : date.getFullYear() - 1;
+  return `${String(start).slice(-2)}${String(start + 1).slice(-2)}`;
+}
+
+/**
+ * Run `create(billNumber)` with the workshop's next counter sale number
+ * (CS-2627-00001, restarting each financial year), retrying if another
+ * request took the same number first.
+ */
+async function withCounterBillNumber<T>(create: (billNumber: string) => Promise<T>): Promise<T> {
+  const prefix = `CS-${financialYearCode()}-`;
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const last: any = await Sale.findOne({ billNumber: { $regex: `^${prefix}\\d{5}$` } })
+      .sort({ billNumber: -1 })
+      .select('billNumber')
+      .lean();
+    const sequence = (last ? parseInt(String(last.billNumber).slice(prefix.length), 10) || 0 : 0) + 1 + attempt;
+    try {
+      return await create(`${prefix}${String(sequence).padStart(5, '0')}`);
+    } catch (error: any) {
+      if (error?.code === 11000 && error?.keyPattern?.billNumber) {
+        lastError = error;
+        continue;
+      }
+      throw error;
+    }
+  }
+  throw lastError;
+}
+
+/** Validate the wizard payload and work out lines, totals and payment. */
+export function buildCounterSale(payload: any, actor: any, previous?: any) {
+  const who = text(actor?.name, 120) || text(actor?.email, 160) || 'Staff';
+
+  const c = payload?.customer || {};
+  const customer = {
+    customerId: mongoose.isValidObjectId(c.customerId) ? c.customerId : null,
+    name: text(c.name, 120),
+    email: text(c.email, 160).toLowerCase(),
+    phone: text(c.phone, 20),
+    address: text(c.address, 500),
+    gstNumber: text(c.gstNumber, 20).toUpperCase(),
+  };
+  if (!customer.name) throw new ApiError(400, 'Customer name is required');
+  if (customer.phone.replace(/\D/g, '').length < 10) throw new ApiError(400, 'A valid customer phone number is required');
+
+  const v = payload?.vehicle || {};
+  const vehicle = v.registrationNumber || v.make || v.model
+    ? { type: text(v.type, 10), registrationNumber: text(v.registrationNumber, 20).toUpperCase(), make: text(v.make, 60), model: text(v.model, 60) }
+    : null;
+
+  const lineItems: any[] = normaliseServiceLines(payload?.lineItems, who, previous?.lineItems || []) || [];
+  if (!lineItems.some((line) => Number(line.qty) > 0)) throw new ApiError(400, 'Add at least one item to the sale');
+
+  const s = payload?.orderSummary || {};
+  const orderSummary = {
+    discount: money(s.discount),
+    couponDiscount: money(s.couponDiscount),
+    loyaltyRedeemed: Boolean(s.loyaltyRedeemed),
+    loyaltyDiscount: s.loyaltyRedeemed ? money(s.loyaltyDiscount) : 0,
+    remarks: text(s.remarks, 1000),
+  };
+
+  // Same order as the wizard: line totals -> order discount -> tax, then
+  // coupon and loyalty come off the grand total (calculatePayableTotal).
+  const totals = computeJobCardTotals({ lineItems, discount: orderSummary.discount });
+  const extraDiscount = round2(orderSummary.couponDiscount + orderSummary.loyaltyDiscount);
+  const grandTotal = round2(Math.max(totals.grandTotal - extraDiscount, 0));
+  const billing = {
+    subtotal: totals.subtotal,
+    lineDiscount: totals.lineDiscount,
+    orderDiscount: round2(totals.discount + extraDiscount),
+    discountType: 'Fixed',
+    discountValue: orderSummary.discount,
+    discountAmount: round2(totals.lineDiscount + totals.discount + extraDiscount),
+    afterDiscount: round2(Math.max(totals.subtotal - totals.lineDiscount - totals.discount, 0)),
+    taxRate: 0,
+    taxAmount: totals.tax,
+    grandTotal,
+  };
+
+  // Payments: any advances taken in the wizard, plus the balance if the
+  // customer paid in full at the counter.
+  const history = (Array.isArray(payload?.advances) ? payload.advances : [])
+    .map((a: any) => ({
+      amount: money(a?.amount),
+      method: COUNTER_PAYMENT_METHODS.includes(a?.paymentMode) ? a.paymentMode : 'Cash',
+      paidBy: text(a?.recordedBy, 120) || who,
+      paidAt: validDate(a?.recordedAt) || new Date(),
+      notes: text(a?.reference, 300),
+    }))
+    .filter((a: any) => a.amount > 0);
+  let amountPaid = round2(history.reduce((sum: number, a: any) => sum + a.amount, 0));
+  const pay = payload?.payment || {};
+  const method = COUNTER_PAYMENT_METHODS.includes(pay.method) ? pay.method : history[history.length - 1]?.method || 'Cash';
+  if (pay.paidInFull && amountPaid < grandTotal) {
+    history.push({ amount: round2(grandTotal - amountPaid), method, paidBy: who, paidAt: new Date(), notes: 'Paid at counter' });
+    amountPaid = grandTotal;
+  }
+  const status = determineStatus(grandTotal, amountPaid);
+  const payment = {
+    status,
+    amountPaid,
+    balance: round2(Math.max(grandTotal - amountPaid, 0)),
+    method,
+    transactionId: text(pay.transactionId, 120) || undefined,
+    paidDate: status === 'Paid' ? previous?.payment?.paidDate || new Date() : null,
+    paymentHistory: history,
+  };
+
+  return {
+    source: 'counter-sale',
+    customer,
+    vehicle,
+    advisor: { advisorId: null, name: who },
+    items: [],
+    lineItems,
+    orderSummary,
+    billing,
+    payment,
+    notes: text(payload?.notes, 2000),
+  };
+}
+
+// POST /api/sales/counter-sale
+export const createCounterSale = async (payload: any, actor: any): Promise<any> => {
+  const data = buildCounterSale(payload, actor);
+  const sale = await withCounterBillNumber((billNumber) =>
+    mongoose.connection.transaction(async (session) => {
+      const [created] = await Sale.create([{ ...data, billNumber, billDate: new Date(), createdBy: actor?._id || null }], { session });
+      await moveInventory([], data.lineItems, { kind: 'Bill', id: created._id, number: billNumber }, actor, session, `Counter sale to ${data.customer.name}`);
+      return created;
+    })
+  );
+  return { success: true, data: sale };
+};
+
+// PUT /api/sales/:id/counter-sale
+export const updateCounterSale = async (routeParams: any, payload: any, actor: any): Promise<any> =>
+  mongoose.connection.transaction(async (session) => {
+    const sale: any = await Sale.findById(routeParams.id).session(session);
+    if (!sale) throw new ApiError(404, 'Sale not found');
+    if (sale.source !== 'counter-sale') throw new ApiError(400, 'This bill was not made in the Counter Sale page');
+    if (sale.payment.status === 'Paid') throw new ApiError(400, 'Paid bills cannot be edited');
+    if (sale.payment.status === 'Cancelled') throw new ApiError(400, 'Cancelled bills cannot be edited');
+
+    const before = plainLines(sale.lineItems);
+    const data = buildCounterSale(payload, actor, sale);
+    await moveInventory(before, data.lineItems, { kind: 'Bill', id: sale._id, number: sale.billNumber }, actor, session, `Counter sale ${sale.billNumber} edited`);
+    sale.set(data);
+    await sale.save({ session });
+    return { success: true, data: sale };
+  });
+
+/** Put a counter sale's parts back in stock (cancel or delete). */
+async function returnCounterStock(sale: any, actor: any, session: any, note: string) {
+  await moveInventory(plainLines(sale.lineItems), [], { kind: 'Bill', id: sale._id, number: sale.billNumber }, actor, session, note);
+}
 
 // POST /api/sales/:id/invoice - returns structured invoice data (frontend generates PDF)
 export const getInvoice = async (routeParams: any): Promise<any> => {

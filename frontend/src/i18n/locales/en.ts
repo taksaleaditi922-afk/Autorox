@@ -11,6 +11,7 @@ const en = {
   'section.insights': 'Insights',
   'section.system': 'System',
   'section.inventory': 'Inventory',
+  'section.platform': 'Platform',
 
   'nav.dashboard': 'Dashboard',
   'nav.jobCards': 'Job Cards',
@@ -24,6 +25,9 @@ const en = {
   'nav.settings': 'Settings',
   'nav.inventory': 'Inventory',
   'nav.partOrders': 'Part Orders',
+  'nav.team': 'Team',
+  'nav.plan': 'Plan & Usage',
+  'nav.platform': 'All Workshops',
 
   'action.notifications': 'Notifications',
   'action.noNotifications': 'No new notifications',

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import tenantScoped from '../tenancy/plugin.js';
 
 const customerSchema = new mongoose.Schema(
   {
@@ -50,6 +51,9 @@ customerSchema.methods.toSafeJSON = function () {
     updatedAt: this.updatedAt,
   };
 };
+
+// Workshop-owned: every query is limited to the caller's workshop.
+customerSchema.plugin(tenantScoped);
 
 const Customer = mongoose.model('Customer', customerSchema) as mongoose.Model<mongoose.InferSchemaType<typeof customerSchema>, {}, { toSafeJSON(): any }>;
 export default Customer;

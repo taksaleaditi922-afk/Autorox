@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import tenantScoped from '../tenancy/plugin.js';
 
 const advisorSchema = new mongoose.Schema(
   {
@@ -22,6 +23,9 @@ const advisorSchema = new mongoose.Schema(
 
 advisorSchema.index({ email: 1 });
 advisorSchema.index({ isActive: 1 });
+
+// Workshop-owned: every query is limited to the caller's workshop.
+advisorSchema.plugin(tenantScoped);
 
 const Advisor = mongoose.model('Advisor', advisorSchema);
 export default Advisor;

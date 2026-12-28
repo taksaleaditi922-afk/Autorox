@@ -202,8 +202,12 @@ export const convertToInvoice = async (routeParams: any, actor: any): Promise<an
       'estimate.estimateId': estimate._id,
       'estimate.status': 'Converted to Invoice',
       'estimate.totalAmount': estimate.grandTotal,
-      status: JOB_STATUS.IN_PROGRESS,
     });
+    // A delivered job stays delivered (and keeps its parts issued from stock).
+    await JobCard.updateOne(
+      { _id: estimate.jobCardId, status: { $ne: JOB_STATUS.DELIVERED } },
+      { status: JOB_STATUS.IN_PROGRESS }
+    );
   }
   return { success: true, data: maskEstimate(estimate), message: 'Estimate converted to invoice' };
 };

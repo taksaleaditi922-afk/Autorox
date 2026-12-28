@@ -11,6 +11,16 @@ export const createSale = asyncHandler(async (req, res) => {
   res.status(201).json(result);
 });
 
+export const createCounterSale = asyncHandler(async (req, res) => {
+  const result = await service.createCounterSale(req.body, req.user);
+  res.status(201).json(result);
+});
+
+export const updateCounterSale = asyncHandler(async (req, res) => {
+  const result = await service.updateCounterSale(req.params, req.body, req.user);
+  res.json(result);
+});
+
 export const getSale = asyncHandler(async (req, res) => {
   const result = await service.getSale(req.params);
   res.json(result);

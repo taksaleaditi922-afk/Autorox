@@ -15,7 +15,6 @@ import {
   INSPECTION_TEMPLATE,
   LABOUR_CATALOG,
   PACKAGE_CATALOG,
-  PART_CATALOG,
   SERVICE_CATALOG,
   TAX_RATES,
   UNITS,
@@ -39,6 +38,7 @@ import {
   sanitizeVehicle,
 } from '../utils/estimatePayload.js';
 import { buildEstimateDocument } from './estimateDocument.js';
+import { searchInventoryParts } from './inventoryCatalogService.js';
 import ApiError from '../utils/ApiError.js';
 
 // ---------------------------------------------------------------------------
@@ -229,16 +229,8 @@ export const getCatalogPackages = async (filters: any): Promise<any> => {
   return { success: true, ...result };
 };
 
-export const getCatalogParts = async (filters: any): Promise<any> => {
-  const result = catalogSearch(
-    PART_CATALOG,
-    filters,
-    (p) => `${p.name} ${p.partNumber} ${p.brand} ${p.category || ''} ${p.hsnCode}`,
-    (p) => p.rate,
-    [filters.brand ? (p: any) => p.brand === filters.brand : () => true]
-  );
-  return { success: true, ...result };
-};
+// Parts come from the workshop's own inventory, not a fixed list.
+export const getCatalogParts = async (filters: any): Promise<any> => searchInventoryParts(filters);
 
 export const getCatalogLabour = async (filters: any): Promise<any> => {
   const result = catalogSearch(

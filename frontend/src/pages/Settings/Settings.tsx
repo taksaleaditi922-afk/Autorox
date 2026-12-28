@@ -81,6 +81,12 @@ export default function Settings() {
               <Grid item xs={12} md={6}>
                 <TextField fullWidth label={t('settings.phone')} value={settings.company?.phone || ''} onChange={(e) => setCompany('phone', e.target.value)} />
               </Grid>
+              <Grid item xs={12} md={6}>
+                <TextField fullWidth label="WhatsApp number" helperText="Shown to customers on approval links" value={settings.company?.whatsapp || ''} onChange={(e) => setCompany('whatsapp', e.target.value)} />
+              </Grid>
+              <Grid item xs={12} md={6}>
+                <TextField fullWidth label="GSTIN" helperText="Printed on estimates and invoices" value={settings.company?.gstNumber || ''} onChange={(e) => setCompany('gstNumber', e.target.value.toUpperCase())} inputProps={{ maxLength: 15 }} />
+              </Grid>
             </Grid>
           </CardContent>
         )}

@@ -1,5 +1,6 @@
 import { approvalExpired, serviceRevision, trackingSteps } from '../utils/jobApproval.js';
-import env from '../config/env.js';
+import { runUnscoped, runWithTenant } from '../tenancy/context.js';
+import { getBusinessProfile } from './settingsService.js';
 // ---------------------------------------------------------------------------
 // Public service-list approval.
 //
@@ -8,6 +9,9 @@ import env from '../config/env.js';
 // the auth middleware: the token *is* the credential. They expose a deliberately
 // narrow view of the job card — never the customer's phone, email, address, ID
 // proof or internal notes.
+//
+// Multi-workshop: the token is looked up across all workshops (it is a random
+// secret), then everything else runs inside the job card's own workshop.
 // ---------------------------------------------------------------------------
 
 import JobCard, { JOB_STATUS } from '../models/JobCard.js';
@@ -17,14 +21,14 @@ import ApiError from '../utils/ApiError.js';
 const TOKEN_REGEX = /^[a-f0-9]{16,64}$/i;
 
 /** The safe projection a customer is allowed to see. */
-function publicView(jobCard: any) {
+function publicView(jobCard: any, business: any) {
   const money = (value: unknown) => {
     const n = Number(value);
     return Number.isFinite(n) ? n : 0;
   };
 
   return {
-    business: env.business,
+    business,
     createdAt: jobCard.createdAt,
     tracking: trackingSteps(jobCard),
     jobCardNumber: jobCard.jobCardNumber,
@@ -86,14 +90,25 @@ async function findByToken(token: string) {
   if (!token || !TOKEN_REGEX.test(token)) {
     throw new ApiError(404, 'This approval link is not valid.');
   }
-  const jobCard = await JobCard.findOne({ 'approval.token': token });
-  if (!jobCard) throw new ApiError(404, 'This approval link is not valid or has been replaced.');
-  return jobCard;
+  const found = await runUnscoped(() => JobCard.findOne({ 'approval.token': token }).select('_id tenantId').lean());
+  const tenantId = (found as any)?.tenantId;
+  if (!tenantId) throw new ApiError(404, 'This approval link is not valid or has been replaced.');
+  return String(tenantId);
+}
+
+/** Load the job card for a token inside its workshop's context. */
+async function inTokenWorkshop<T>(token: string, fn: (jobCard: any) => Promise<T>): Promise<T> {
+  const tenantId = await findByToken(token);
+  return runWithTenant(tenantId, async () => {
+    const jobCard = await JobCard.findOne({ 'approval.token': token });
+    if (!jobCard) throw new ApiError(404, 'This approval link is not valid or has been replaced.');
+    return fn(jobCard);
+  });
 }
 
 // GET /api/public/approvals/:token
-export const getPublicApproval = async (routeParams: any): Promise<any> => {
-  let jobCard = await findByToken(routeParams.token);
+export const getPublicApproval = async (routeParams: any): Promise<any> => inTokenWorkshop(routeParams.token, async (found) => {
+  let jobCard = found;
   if (!jobCard.approval.viewedAt) {
     const viewed = await JobCard.findOneAndUpdate({ _id: jobCard._id, 'approval.token': routeParams.token, 'approval.viewedAt': null }, {
       $set: { 'approval.viewedAt': new Date() },
@@ -103,12 +118,11 @@ export const getPublicApproval = async (routeParams: any): Promise<any> => {
     if (viewed) jobCard = viewed;
   }
 
-  return { success: true, data: publicView(jobCard) };
-};
+  return { success: true, data: publicView(jobCard, await getBusinessProfile()) };
+});
 
 // POST /api/public/approvals/:token/respond   { decision: 'approve' | 'changes', comments }
-export const respondPublicApproval = async (routeParams: any, payload: any): Promise<any> => {
-  const jobCard = await findByToken(routeParams.token);
+export const respondPublicApproval = async (routeParams: any, payload: any): Promise<any> => inTokenWorkshop(routeParams.token, async (jobCard) => {
   const decision = String(payload?.decision || '').toLowerCase();
   if (!['approve', 'changes'].includes(decision)) {
     throw new ApiError(400, "decision must be either 'approve' or 'changes'");
@@ -142,7 +156,7 @@ export const respondPublicApproval = async (routeParams: any, payload: any): Pro
   }, { new: true, runValidators: true });
   if (!updated) throw new ApiError(409, 'The job changed while you were responding. Refresh to see its latest status.');
 
-  return { success: true, data: publicView(updated), message: 'Your response has been recorded.' };
-};
+  return { success: true, data: publicView(updated, await getBusinessProfile()), message: 'Your response has been recorded.' };
+});
 
 export default { getPublicApproval, respondPublicApproval };

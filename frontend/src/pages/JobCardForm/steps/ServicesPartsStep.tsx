@@ -96,7 +96,7 @@ export function partLine(part: CatalogPart): JobCardLineItem {
     unit: part.unit || 'nos',
     qty: 1,
     price: part.rate,
-    taxType: 'GST',
+    taxType: part.taxType || 'GST',
     taxRate: part.taxRate ?? DEFAULT_TAX_RATE,
     stockAvailable: typeof part.stock === 'number' ? part.stock : null,
   });

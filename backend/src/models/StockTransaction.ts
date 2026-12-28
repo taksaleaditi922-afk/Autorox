@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import tenantScoped from '../tenancy/plugin.js';
 
 const referenceSchema = new mongoose.Schema(
   {
@@ -49,6 +50,9 @@ stockTransactionSchema.methods.toSafeJSON = function () {
     recordedAt: this.recordedAt || this.createdAt,
   };
 };
+
+// Workshop-owned: every query is limited to the caller's workshop.
+stockTransactionSchema.plugin(tenantScoped);
 
 const StockTransaction = mongoose.model('StockTransaction', stockTransactionSchema) as mongoose.Model<mongoose.InferSchemaType<typeof stockTransactionSchema>, {}, { toSafeJSON(): any }>;
 export default StockTransaction;

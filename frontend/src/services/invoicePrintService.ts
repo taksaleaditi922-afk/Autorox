@@ -78,7 +78,19 @@ const formatDate = (input: string | Date): string => {
 };
 
 export function invoiceFromSale(sale: any): PrintableInvoice {
-  const items = (sale?.items || []).map((item: any) => ({
+  // Counter Sale bills carry job-card style lines with the money already worked out by the server.
+  const counterLines: any[] = Array.isArray(sale?.lineItems) ? sale.lineItems : [];
+  const items = counterLines.length ? counterLines.map((line: any) => ({
+    name: line.name || 'Item',
+    code: line.partNumber,
+    hsnSacCode: line.hsnSacCode,
+    quantity: numeric(line.qty) || 1,
+    unit: line.unit || 'nos',
+    rate: numeric(line.price),
+    taxRate: numeric(line.taxRate),
+    taxAmount: numeric(line.taxAmount),
+    total: numeric(line.total),
+  })) : (sale?.items || []).map((item: any) => ({
     name: item.productName || item.name || 'Item',
     code: item.productCode,
     hsnSacCode: item.hsnSacCode,
@@ -104,6 +116,9 @@ export function invoiceFromSale(sale: any): PrintableInvoice {
       address: sale?.customer?.address,
       gstNumber: sale?.customer?.gstNumber,
     },
+    vehicle: sale?.vehicle?.registrationNumber
+      ? { registrationNumber: sale.vehicle.registrationNumber, description: [sale.vehicle.make, sale.vehicle.model].filter(Boolean).join(' ') }
+      : undefined,
     advisor: sale?.advisor?.name,
     items,
     subtotal: numeric(billing.subtotal) || items.reduce((sum: number, item: PrintableInvoiceItem) => sum + item.rate * item.quantity, 0),

@@ -4,7 +4,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   Box, Card, CardContent, Typography, Button, Grid, Divider, TextField, MenuItem, Dialog, DialogTitle, DialogContent, DialogActions,
-  IconButton, Tooltip, Paper, Chip, Collapse,
+  IconButton, Tooltip, Paper, Chip, Collapse, Alert,
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import EditIcon from '@mui/icons-material/Edit';
@@ -21,6 +21,13 @@ import Loader from '../../components/Loader';
 import { SectionTitle, Row } from '../../components/JobCardDetails/DetailsFields';
 import JobCardDocumentsMenu from '../../components/jobCard/JobCardDocumentsMenu';
 import { formatDate, formatDateTime } from '../../utils/format';
+
+/** Part lines picked from this workshop's inventory: these leave stock when the job is delivered. */
+function inventoryPartCount(services: any[] | undefined): number {
+  return (services || []).filter(
+    (line) => line?.type === 'part' && !line.isPackageHeader && /^[a-f\d]{24}$/i.test(String(line.catalogId || '')) && Number(line.qty) > 0
+  ).length;
+}
 
 const STATUS_OPTIONS = ['New', 'In Progress', 'Pending Parts', 'Pending Approval', 'Ready for Delivery', 'Delivered', 'On Hold', 'Cancelled'];
 const PRIORITY_OPTIONS = ['Low', 'Medium', 'High', 'Urgent'];
@@ -334,6 +341,16 @@ export default function JobCardDetails() {
           <TextField select fullWidth label="New Status" value={newStatus} onChange={(e) => setNewStatus(e.target.value)} margin="normal">
             {STATUS_OPTIONS.map((s) => <MenuItem key={s} value={s}>{s}</MenuItem>)}
           </TextField>
+          {newStatus === 'Delivered' && current.status !== 'Delivered' && inventoryPartCount(current.services) > 0 && (
+            <Alert severity="info" sx={{ mt: 1 }}>
+              Delivering takes {inventoryPartCount(current.services)} inventory part(s) on this job card out of stock.
+            </Alert>
+          )}
+          {current.status === 'Delivered' && newStatus && newStatus !== 'Delivered' && (current as any).stockIssuedAt && (
+            <Alert severity="info" sx={{ mt: 1 }}>
+              The parts this job took out of stock on delivery will be put back.
+            </Alert>
+          )}
           <TextField fullWidth label="Notes / Reason" value={statusNotes} onChange={(e) => setStatusNotes(e.target.value)} multiline minRows={2} margin="normal" />
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>

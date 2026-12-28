@@ -8,9 +8,11 @@
 
 import type { EstimateState } from './types';
 import { sanitizeStateForStorage } from './estimateService';
+import { scopedKey } from '../../utils/scopedStorage';
 
 const STORAGE_PREFIX = 'autogarage.estimate.draft';
-const ACTIVE_DRAFT_KEY = `${STORAGE_PREFIX}.active`;
+// Resolved per call: the signed-in workshop/user can change without a reload.
+const activeDraftKey = () => scopedKey(`${STORAGE_PREFIX}.active`);
 
 export interface StoredDraft {
   id: string;
@@ -19,7 +21,7 @@ export interface StoredDraft {
 }
 
 function keyFor(id: string): string {
-  return `${STORAGE_PREFIX}.${id}`;
+  return scopedKey(`${STORAGE_PREFIX}.${id}`);
 }
 
 function canUseStorage(): boolean {
@@ -41,7 +43,7 @@ export function saveLocalDraft(state: EstimateState, id?: string): string | null
       state: sanitizeStateForStorage(state),
     };
     window.localStorage.setItem(keyFor(draftId), JSON.stringify(payload));
-    window.localStorage.setItem(ACTIVE_DRAFT_KEY, draftId);
+    window.localStorage.setItem(activeDraftKey(), draftId);
     return draftId;
   } catch {
     // Quota exceeded or storage disabled — the in-memory state still stands.
@@ -51,7 +53,7 @@ export function saveLocalDraft(state: EstimateState, id?: string): string | null
 
 export function loadLocalDraft(id?: string): StoredDraft | null {
   if (!canUseStorage()) return null;
-  const draftId = id || window.localStorage.getItem(ACTIVE_DRAFT_KEY);
+  const draftId = id || window.localStorage.getItem(activeDraftKey());
   if (!draftId) return null;
   try {
     const raw = window.localStorage.getItem(keyFor(draftId));
@@ -66,12 +68,12 @@ export function loadLocalDraft(id?: string): StoredDraft | null {
 
 export function clearLocalDraft(id?: string): void {
   if (!canUseStorage()) return;
-  const draftId = id || window.localStorage.getItem(ACTIVE_DRAFT_KEY);
+  const draftId = id || window.localStorage.getItem(activeDraftKey());
   if (!draftId) return;
   try {
     window.localStorage.removeItem(keyFor(draftId));
-    if (window.localStorage.getItem(ACTIVE_DRAFT_KEY) === draftId) {
-      window.localStorage.removeItem(ACTIVE_DRAFT_KEY);
+    if (window.localStorage.getItem(activeDraftKey()) === draftId) {
+      window.localStorage.removeItem(activeDraftKey());
     }
   } catch {
     /* ignore */

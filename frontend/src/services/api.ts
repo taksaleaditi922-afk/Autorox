@@ -31,11 +31,15 @@ const tryRefresh = () => {
         if (res.data.user) {
           localStorage.setItem('user', JSON.stringify(res.data.user));
         }
+        if (res.data.tenant) {
+          localStorage.setItem('tenant', JSON.stringify(res.data.tenant));
+        }
         return res.data.accessToken;
       })
       .catch((err) => {
         localStorage.removeItem('accessToken');
         localStorage.removeItem('user');
+        localStorage.removeItem('tenant');
         window.dispatchEvent(new CustomEvent('auth:logout'));
         throw err;
       })
@@ -50,11 +54,20 @@ api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
+    // The platform operator suspended this workshop: end the session.
+    if (error.response?.status === 403 && error.response?.data?.code === 'TENANT_SUSPENDED') {
+      localStorage.removeItem('accessToken');
+      localStorage.removeItem('user');
+      localStorage.removeItem('tenant');
+      window.dispatchEvent(new CustomEvent('auth:logout', { detail: { reason: error.response.data.error } }));
+      return Promise.reject(error);
+    }
     if (
       error.response?.status === 401 &&
       !originalRequest?._retry &&
       originalRequest &&
       !originalRequest.url?.includes('/auth/login') &&
+      !originalRequest.url?.includes('/auth/signup') &&
       !originalRequest.url?.includes('/auth/change-password') &&
       !originalRequest.url?.includes('/auth/refresh-token')
     ) {

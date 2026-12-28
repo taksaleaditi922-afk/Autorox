@@ -28,7 +28,8 @@ export const errorHandler = (err, req, res, next) => {
   // Duplicate key (unique index) error
   if (err.code === 11000) {
     statusCode = 409;
-    const fields = Object.keys(err.keyValue || {}).join(', ');
+    // Per-workshop unique indexes include tenantId; never echo the internal field.
+    const fields = Object.keys(err.keyValue || {}).filter((key) => key !== 'tenantId').join(', ');
     message = `Duplicate value for: ${fields || 'unique field'}`;
   }
 
@@ -60,6 +61,12 @@ export const errorHandler = (err, req, res, next) => {
   if (err.isOperational && typeof err.code === 'string') response.code = err.code;
   if (env.nodeEnv === 'development' && typeof err.stack === 'string') {
     response.stack = err.stack;
+  }
+
+  // A missing workshop context is a server bug; do not describe internals to the client.
+  if (err.name === 'TenantContextError') {
+    statusCode = 500;
+    message = 'Internal Server Error';
   }
 
   if (statusCode >= 500) {

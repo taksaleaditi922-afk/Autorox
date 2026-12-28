@@ -1,4 +1,5 @@
 import ReviewFooter from '../../components/jobCard/ReviewFooter';
+import { scopedKey } from '../../utils/scopedStorage';
 import { Avatar, TextField } from '@mui/material';
 import api from '../../services/api';
 // ---------------------------------------------------------------------------
@@ -57,6 +58,9 @@ import {
 } from '../../utils/jobCard';
 import { stepValidator, validateJobCardForm } from '../../utils/jobCardValidation';
 import { formatCurrency } from '../../utils/format';
+import CounterSalePaymentDialog from '../../components/jobCard/CounterSalePaymentDialog';
+import { calculatePayableTotal } from '../../components/jobCard/PaymentAndDiscountSection';
+import { collectAdvances, errorMessage, getSale, mapSaleToForm, saveCounterSale, type CounterSalePayment } from '../../services/counterSaleApi';
 
 const STEP_COMPONENTS: React.ComponentType<JobCardStepProps>[] = [
   VehicleCustomerDetailsStep,
@@ -78,7 +82,7 @@ const FLOW_CONFIG = {
     reviewTitle: 'Job Card',
     listLabel: 'Job Cards',
     listPath: '/jobcards',
-    draftKey: 'autorox:jobcard:draft:new',
+    draftKey: 'autogarage:jobcard:draft:new',
     requiresApproval: true,
     finalLabel: 'Create Job Card',
   },
@@ -89,7 +93,7 @@ const FLOW_CONFIG = {
     reviewTitle: 'Counter Sale',
     listLabel: 'Counter Sales',
     listPath: '/counter-sale',
-    draftKey: 'autorox:counter-sale:draft:new',
+    draftKey: 'autogarage:counter-sale:draft:new',
     requiresApproval: false,
     finalLabel: 'Complete Sale',
   },
@@ -124,7 +128,7 @@ function mergeWithDefaults(stored: Partial<JobCardFormState>): JobCardFormState 
 
 function readDraft(key: string): { form: JobCardFormState; savedAt: string } | null {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = localStorage.getItem(scopedKey(key));
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed?.form) return null;
@@ -136,7 +140,7 @@ function readDraft(key: string): { form: JobCardFormState; savedAt: string } | n
 
 function writeDraft(key: string, form: JobCardFormState): void {
   try {
-    localStorage.setItem(key, JSON.stringify({ form, savedAt: new Date().toISOString() }));
+    localStorage.setItem(scopedKey(key), JSON.stringify({ form, savedAt: new Date().toISOString() }));
   } catch {
     // Storage can be full or blocked; autosave is best-effort.
   }
@@ -144,7 +148,7 @@ function writeDraft(key: string, form: JobCardFormState): void {
 
 function clearDraft(key: string): void {
   try {
-    localStorage.removeItem(key);
+    localStorage.removeItem(scopedKey(key));
   } catch {
     // ignore
   }
@@ -164,6 +168,8 @@ export function JobFlowWizard({ mode = 'job-card' }: { mode?: JobFlowMode }) {
   const listPath = config.listPath;
   const { id } = useParams();
   const isEdit = !isCounterSale && Boolean(id);
+  // Editing a saved (unpaid) counter sale: /counter-sale/:id/edit
+  const saleId = isCounterSale && id ? String(id) : null;
   const dispatch = useDispatch<AppDispatch>();
   const navigate = useNavigate();
   const location = useLocation();
@@ -184,6 +190,9 @@ export function JobFlowWizard({ mode = 'job-card' }: { mode?: JobFlowMode }) {
   const [dirty, setDirty] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [saleRef, setSaleRef] = useState<{ billNumber: string; createdAt?: string } | null>(null);
+  const [loadingSale, setLoadingSale] = useState(Boolean(saleId));
+  const [paymentOpen, setPaymentOpen] = useState(false);
 
   const currentUser = (user as any)?.name || (user as any)?.email || 'You';
 
@@ -194,22 +203,39 @@ export function JobFlowWizard({ mode = 'job-card' }: { mode?: JobFlowMode }) {
       void dispatch(fetchJobCard(id as string));
       return () => undefined;
     }
-    const routedSale = isCounterSale ? (location.state as any)?.counterSale : null;
-    if (routedSale) {
-      const base = createEmptyJobCardForm();
-      setForm({
-        ...base,
-        customer: { ...base.customer, name: routedSale.customerName || '', phone: routedSale.contactNumber || '' },
-        lineItems: (routedSale.items || []).map((item: any) => createLineItem({ type: 'service', name: item.name, qty: item.qty, price: item.price })),
-      });
+    if (saleId) {
+      let active = true;
+      setLoadingSale(true);
       setRecoverable(null);
-      return () => undefined;
+      getSale(saleId)
+        .then((sale) => {
+          if (!active) return;
+          const status = sale?.payment?.status;
+          if (sale?.source !== 'counter-sale' || status === 'Paid' || status === 'Cancelled') {
+            dispatch(showToast({ severity: 'info', message: status === 'Paid' ? 'Paid bills cannot be edited' : status === 'Cancelled' ? 'Cancelled bills cannot be edited' : 'This bill cannot be edited here' }));
+            navigate(listPath, { replace: true });
+            return;
+          }
+          setForm(mapSaleToForm(sale));
+          setSaleRef({ billNumber: sale.billNumber, createdAt: sale.createdAt });
+          setMaxStepReached(steps.length - 1);
+          setDirty(false);
+        })
+        .catch((err) => {
+          if (!active) return;
+          dispatch(showToast({ severity: 'error', message: errorMessage(err, 'Could not load the sale') }));
+          navigate(listPath, { replace: true });
+        })
+        .finally(() => { if (active) setLoadingSale(false); });
+      return () => { active = false; };
     }
     setForm(createEmptyJobCardForm());
     const stored = readDraft(draftKey);
     setRecoverable(draftHasContent(stored?.form) ? stored : null);
     return () => undefined;
-  }, [id, isEdit, dispatch, isCounterSale, location.state, draftKey]);
+    // steps, listPath and navigate are fixed for a mode.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, isEdit, dispatch, isCounterSale, saleId, draftKey]);
 
   useEffect(() => {
     if (isEdit && current && current._id === id) {
@@ -253,12 +279,12 @@ export function JobFlowWizard({ mode = 'job-card' }: { mode?: JobFlowMode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Autosave new drafts to this browser. Edited job cards are persisted on save.
+  // Autosave new drafts to this browser. Edited job cards and counter sales are persisted on save.
   useEffect(() => {
-    if (isEdit) return () => undefined;
+    if (isEdit || saleId) return () => undefined;
     const timer = setTimeout(() => writeDraft(draftKey, form), 700);
     return () => clearTimeout(timer);
-  }, [form, isEdit, draftKey]);
+  }, [form, isEdit, saleId, draftKey]);
 
   // --------------------------------------------------------------- validation
   const stepResults = useMemo(() => flow.map((entry) => stepValidator(entry.validatorIndex)(form)), [form, flow]);
@@ -320,7 +346,7 @@ export function JobFlowWizard({ mode = 'job-card' }: { mode?: JobFlowMode }) {
         return;
       }
     }
-    writeDraft(draftKey, form);
+    if (!saleId) writeDraft(draftKey, form);
     setDirty(false);
     setCompletedSteps((previous) => (previous.includes(currentStep) ? previous : [...previous, currentStep]));
     setMaxStepReached((previous) => Math.max(previous, currentStep + 1));
@@ -343,6 +369,20 @@ export function JobFlowWizard({ mode = 'job-card' }: { mode?: JobFlowMode }) {
   };
 
   const handleSaveDraft = async () => {
+    if (saleId) {
+      // A saved counter sale: keep it unpaid and store the changes on the server.
+      setSubmitting(true);
+      try {
+        await saveCounterSale(saleId, form, { paidInFull: false, method: 'Cash' });
+        setDirty(false);
+        dispatch(showToast({ severity: 'success', message: 'Counter sale saved' }));
+      } catch (err) {
+        dispatch(showToast({ severity: 'error', message: errorMessage(err, 'Could not save the counter sale') }));
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
     writeDraft(draftKey, form);
     if (!persistedId) {
       setDirty(false);
@@ -465,24 +505,8 @@ export function JobFlowWizard({ mode = 'job-card' }: { mode?: JobFlowMode }) {
     }
 
     if (isCounterSale) {
-      const totals = computeOrderSummary(form);
-      const stored = JSON.parse(localStorage.getItem('autorox:counter-sales') || '[]');
-      const sequence = stored.length + 16;
-      const counterSale = {
-        id: `counter-${Date.now()}`,
-        date: new Intl.DateTimeFormat('en-GB').format(new Date()),
-        customerName: form.customer.name,
-        contactNumber: form.customer.phone,
-        invoiceNumber: `S26-1769-${String(sequence).padStart(4, '0')}`,
-        paymentStatus: 'PAID',
-        items: form.lineItems.map((item) => ({ name: item.name, qty: item.qty, price: item.price })),
-        total: totals.grandTotal,
-        serviceOrder: form,
-      };
-      localStorage.setItem('autorox:counter-sales', JSON.stringify([counterSale, ...stored]));
-      clearDraft(draftKey);
-      dispatch(showToast({ severity: 'success', message: 'Counter sale completed and invoice generated' }));
-      navigate('/counter-sale');
+      // Ask whether the customer paid; completeCounterSale saves the bill.
+      setPaymentOpen(true);
       return;
     }
 
@@ -507,6 +531,27 @@ export function JobFlowWizard({ mode = 'job-card' }: { mode?: JobFlowMode }) {
     }
   };
 
+  const completeCounterSale = async (payment: CounterSalePayment) => {
+    setSubmitting(true);
+    try {
+      const sale = await saveCounterSale(saleId, form, payment);
+      if (!saleId) clearDraft(draftKey);
+      setDirty(false);
+      setPaymentOpen(false);
+      const status = sale?.payment?.status;
+      dispatch(showToast({
+        severity: 'success',
+        message: `Counter sale ${sale?.billNumber || ''} saved${status === 'Paid' ? ' and paid' : status === 'Pending' ? ' (part paid)' : ' (not paid yet)'}`,
+      }));
+      navigate(listPath);
+    } catch (err) {
+      setPaymentOpen(false);
+      dispatch(showToast({ severity: 'error', message: errorMessage(err, 'Could not save the counter sale') }));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleRecover = () => {
     if (recoverable?.form) {
       setForm(recoverable.form);
@@ -527,12 +572,15 @@ export function JobFlowWizard({ mode = 'job-card' }: { mode?: JobFlowMode }) {
   if (isEdit && !form.vehicle.registrationNumber && !current) {
     return <Loader label="Loading job card..." />;
   }
+  if (saleId && loadingSale) {
+    return <Loader label="Loading counter sale..." />;
+  }
 
   const stepActions: JobCardStepActions = {
     mode,
     requiresApproval: config.requiresApproval,
-    reference: current?._id === persistedId ? current.jobCardNumber : persistedId || undefined,
-    createdAt: current?._id === persistedId ? current.createdAt : undefined,
+    reference: isCounterSale ? saleRef?.billNumber : current?._id === persistedId ? current.jobCardNumber : persistedId || undefined,
+    createdAt: isCounterSale ? saleRef?.createdAt : current?._id === persistedId ? current.createdAt : undefined,
     businessName: import.meta.env.VITE_BUSINESS_NAME || 'Your workshop',
     goNext: handleContinue,
     goBack: handleBack,
@@ -567,12 +615,14 @@ export function JobFlowWizard({ mode = 'job-card' }: { mode?: JobFlowMode }) {
             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
               <AssignmentTurnedInIcon color="primary" />
               <Typography variant="h5" fontWeight={800}>
-                {isEdit ? config.editTitle : config.title}
+                {isEdit || saleId ? config.editTitle : config.title}{saleRef ? ` · ${saleRef.billNumber}` : ''}
               </Typography>
             </Box>
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
               {isEdit
                 ? 'Update the booking and save your changes at any step'
+                : saleId
+                ? 'Change the bill, then complete the sale when the customer pays'
                 : 'Progress is saved in this browser automatically as you type'}
             </Typography>
           </Box>
@@ -687,6 +737,17 @@ export function JobFlowWizard({ mode = 'job-card' }: { mode?: JobFlowMode }) {
       </Paper>
 
       </>}
+      {isCounterSale && (
+        <CounterSalePaymentDialog
+          open={paymentOpen}
+          payable={calculatePayableTotal(totals.grandTotal, form.orderSummary)}
+          alreadyPaid={collectAdvances(form).reduce((sum, entry) => sum + (Number(entry.amount) || 0), 0)}
+          busy={submitting}
+          onClose={() => setPaymentOpen(false)}
+          onConfirm={completeCounterSale}
+        />
+      )}
+
       {/* -------------------------- unsaved changes guard --------------------- */}
       <Dialog open={confirmLeave} onClose={() => setConfirmLeave(false)}>
         <DialogTitle>Discard unsaved changes?</DialogTitle>

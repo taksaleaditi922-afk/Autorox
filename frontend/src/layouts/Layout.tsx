@@ -1,10 +1,10 @@
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import {
   AppBar, Toolbar, Drawer, List, ListItem, ListItemButton, ListItemIcon,
   ListItemText, Box, IconButton, Typography, Avatar, Menu, MenuItem,
-  Divider, useMediaQuery, Tooltip, Badge, Chip,
+  Divider, useMediaQuery, Tooltip, Badge, Chip, Alert, Button,
 } from '@mui/material';
 import MenuIcon from '@mui/icons-material/Menu';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
@@ -21,7 +21,12 @@ import InventoryIcon from '@mui/icons-material/Inventory2';
 import LocalShippingIcon from '@mui/icons-material/LocalShipping';
 import LogoutIcon from '@mui/icons-material/Logout';
 import NotificationsIcon from '@mui/icons-material/Notifications';
-import { logout } from '../redux/authSlice';
+import GroupIcon from '@mui/icons-material/Group';
+import WorkspacePremiumIcon from '@mui/icons-material/WorkspacePremium';
+import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
+import { logout, setTenant } from '../redux/authSlice';
+import api from '../services/api';
+import { PRODUCT_NAME, initials } from '../brand';
 import { showToast } from '../redux/uiSlice';
 import LanguageSwitcher from '../components/LanguageSwitcher';
 import useT from '../i18n/useT';
@@ -40,7 +45,15 @@ const NAV = [
   { labelKey: 'nav.inventory', path: '/inventory', icon: InventoryIcon, sectionKey: 'section.inventory' },
   { labelKey: 'nav.partOrders', path: '/part-orders', icon: LocalShippingIcon, sectionKey: 'section.inventory' },
   { labelKey: 'nav.settings', path: '/settings', icon: SettingsIcon, sectionKey: 'section.system' },
-];
+  { labelKey: 'nav.team', path: '/team', icon: GroupIcon, sectionKey: 'section.system', roles: ['Admin', 'Service Manager'] },
+  { labelKey: 'nav.plan', path: '/account', icon: WorkspacePremiumIcon, sectionKey: 'section.system', roles: ['Admin'] },
+  { labelKey: 'nav.platform', path: '/platform', icon: AdminPanelSettingsIcon, sectionKey: 'section.platform', platformOnly: true },
+] as Array<{ labelKey: string; path: string; icon: any; sectionKey: string; roles?: string[]; platformOnly?: boolean }>;
+
+function daysUntil(date?: string | null) {
+  if (!date) return null;
+  return Math.ceil((new Date(date).getTime() - Date.now()) / 86400000);
+}
 
 export default function Layout() {
   const dispatch = useAppDispatch();
@@ -48,7 +61,24 @@ export default function Layout() {
   const location = useLocation();
   const t = useT();
   const user = useAppSelector((state) => state.auth.user);
+  const tenant = useAppSelector((state) => state.auth.tenant);
   const isMobile = useMediaQuery('(max-width:900px)');
+  const nav = NAV.filter((item) =>
+    (!item.roles || item.roles.includes(user?.role)) && (!item.platformOnly || user?.isPlatformAdmin));
+
+  // Keep the workshop's plan / trial status fresh (it can change on the server).
+  useEffect(() => {
+    api.get('/auth/me')
+      .then((res) => {
+        if (res.data?.tenant) {
+          localStorage.setItem('tenant', JSON.stringify(res.data.tenant));
+          dispatch(setTenant(res.data.tenant));
+        }
+      })
+      .catch(() => { /* the API client handles expired sessions */ });
+  }, [dispatch]);
+
+  const trialDays = tenant?.status === 'trialing' ? daysUntil(tenant?.trialEndsAt) : null;
   const [open, setOpen] = useState(!isMobile);
   const [anchorEl, setAnchorEl] = useState(null);
   const [notifEl, setNotifEl] = useState(null);
@@ -151,14 +181,14 @@ const drawerContent = (
               '&:hover': { transform: 'scale(1.05)' },
             }}
           >
-            AR
+            {initials(tenant?.name)}
           </Box>
-          <Box>
-            <Typography variant="h5" sx={{ fontWeight: 800, color: 'primary.main', lineHeight: 1.2, letterSpacing: '-0.02em' }}>
-              {t('app.brand')}
+          <Box sx={{ minWidth: 0 }}>
+            <Typography variant="h6" noWrap title={tenant?.name} sx={{ fontWeight: 800, color: 'primary.main', lineHeight: 1.2, letterSpacing: '-0.02em', maxWidth: 170 }}>
+              {tenant?.name || PRODUCT_NAME}
             </Typography>
             <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem', letterSpacing: '0.05em', textTransform: 'uppercase', marginTop: 0.5 }}>
-              {t('app.tagline')}
+              {tenant?.name ? PRODUCT_NAME : t('app.tagline')}
             </Typography>
           </Box>
         </Box>
@@ -172,10 +202,10 @@ const drawerContent = (
       </Box>
       <Divider sx={{ my: 1 }} />
       <List sx={{ px: 1.5, py: 1, flexGrow: 1, overflowY: 'auto' }}>
-        {NAV.map((item, idx) => {
+        {nav.map((item, idx) => {
           const Icon = item.icon;
           const active = isActive(item.path);
-          const showSection = idx === 0 || NAV[idx - 1].sectionKey !== item.sectionKey;
+          const showSection = idx === 0 || nav[idx - 1].sectionKey !== item.sectionKey;
           return (
             <Box key={item.path} sx={{ marginBottom: 0.25 }}>
               {showSection && (
@@ -211,7 +241,7 @@ const drawerContent = (
       <Divider />
       <Box sx={{ px: 2, py: 2 }}>
         <Typography variant="caption" color="text.muted" sx={{ fontSize: '0.6rem', letterSpacing: '0.05em' }}>
-          {t('app.version')}
+          {PRODUCT_NAME} · {t('app.tagline')}
         </Typography>
       </Box>
     </Box>
@@ -312,6 +342,24 @@ const drawerContent = (
           className="fade-in-up"
           sx={{ maxWidth: isInventory ? 'none' : 1040, margin: '0 auto', width: '100%' }}
         >
+          {tenant?.access === 'read_only' && (
+            <Alert
+              severity="warning"
+              sx={{ mb: 2 }}
+              action={user?.role === 'Admin' ? <Button color="inherit" size="small" onClick={() => navigate('/account')}>View plan</Button> : undefined}
+            >
+              Your {tenant.status === 'trialing' ? 'free trial' : 'subscription'} has ended. You can still view and print records; renew to make changes.
+            </Alert>
+          )}
+          {tenant?.access === 'full' && trialDays != null && trialDays <= 5 && (
+            <Alert
+              severity="info"
+              sx={{ mb: 2 }}
+              action={user?.role === 'Admin' ? <Button color="inherit" size="small" onClick={() => navigate('/account')}>View plan</Button> : undefined}
+            >
+              {trialDays <= 0 ? 'Your free trial ends today.' : `${trialDays} day${trialDays === 1 ? '' : 's'} left in your free trial.`}
+            </Alert>
+          )}
           <Outlet context={{
             toggleDrawer: () => setOpen((o) => !o),
             registerNavigationGuard,

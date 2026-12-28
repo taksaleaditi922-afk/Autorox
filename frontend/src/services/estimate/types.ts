@@ -301,7 +301,11 @@ export interface CatalogPart {
   unit: string;
   rate: number;
   taxRate: number;
+  /** 'GST', 'IGST' or 'None', from the inventory item's sale tax. */
+  taxType?: string;
   stock?: number;
+  /** 'inventory' when the part is one of the workshop's own stock items. */
+  source?: string;
 }
 
 export interface CatalogLabour {
@@ -327,6 +331,8 @@ export interface CatalogFilters {
 export interface CatalogPage<T> {
   data: T[];
   pagination: { page: number; limit: number; total: number; totalPages: number };
+  /** Filter choices, sent with the parts list (the workshop's own categories and brands). */
+  facets?: { categories: string[]; brands: string[] };
 }
 
 export interface CustomerVehicleSummary {

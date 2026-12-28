@@ -1,11 +1,23 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import api from '../services/api';
 
+/** Persist a session returned by login / signup / refresh. */
+export const storeSession = (data: { accessToken: string; user: any; tenant?: any }) => {
+  localStorage.setItem('accessToken', data.accessToken);
+  localStorage.setItem('user', JSON.stringify(data.user));
+  if (data.tenant) localStorage.setItem('tenant', JSON.stringify(data.tenant));
+};
+
+const clearSession = () => {
+  localStorage.removeItem('accessToken');
+  localStorage.removeItem('user');
+  localStorage.removeItem('tenant');
+};
+
 export const login = createAsyncThunk('auth/login', async ({ email, password }: { email: string; password: string }, { rejectWithValue }) => {
   try {
     const res = await api.post('/auth/login', { email, password });
-    localStorage.setItem('accessToken', res.data.accessToken);
-    localStorage.setItem('user', JSON.stringify(res.data.user));
+    storeSession(res.data);
     return res.data.user;
   } catch (err) {
     // No response at all means the request never reached the API (backend down,
@@ -17,6 +29,31 @@ export const login = createAsyncThunk('auth/login', async ({ email, password }: 
   }
 });
 
+export interface SignupPayload {
+  workshopName: string;
+  name: string;
+  email: string;
+  phone?: string;
+  city?: string;
+  password: string;
+}
+
+export const signup = createAsyncThunk('auth/signup', async (payload: SignupPayload, { rejectWithValue }) => {
+  try {
+    const res = await api.post('/auth/signup', payload);
+    storeSession(res.data);
+    return res.data.user;
+  } catch (err) {
+    if (!err?.response) {
+      return rejectWithValue('Cannot reach the server. Please try again.');
+    }
+    const fields = err.response?.data?.errors;
+    return rejectWithValue(
+      (Array.isArray(fields) && fields[0]?.message) || err.response?.data?.error || 'Sign up failed'
+    );
+  }
+});
+
 type RejectValue = (value: any) => any;
 
 export const logout = createAsyncThunk('auth/logout', async () => {
@@ -25,8 +62,7 @@ export const logout = createAsyncThunk('auth/logout', async () => {
   } catch (e) {
     // ignore network errors on logout
   } finally {
-    localStorage.removeItem('accessToken');
-    localStorage.removeItem('user');
+    clearSession();
   }
 });
 
@@ -36,25 +72,29 @@ export const fetchMe = createAsyncThunk(
     try {
       const res = await api.get('/auth/me');
       localStorage.setItem('user', JSON.stringify(res.data.user));
-      return res.data.user;
+      if (res.data.tenant) localStorage.setItem('tenant', JSON.stringify(res.data.tenant));
+      return { user: res.data.user, tenant: res.data.tenant || null };
     } catch (err: any) {
       return rejectWithValue(err?.response?.data?.error || 'Session expired');
     }
   }
 );
 
-const storedUser = (() => {
+const readStored = (key: string) => {
   try {
-    return JSON.parse(localStorage.getItem('user') || 'null');
+    return JSON.parse(localStorage.getItem(key) || 'null');
   } catch {
     return null;
   }
-})();
+};
+const storedUser = readStored('user');
 
 const authSlice = createSlice({
   name: 'auth',
   initialState: {
     user: storedUser,
+    /** The signed-in user's workshop: name, plan, trial end, access level. */
+    tenant: readStored('tenant'),
     isAuthenticated: !!localStorage.getItem('accessToken') && !!storedUser,
     loading: false,
     error: null,
@@ -65,7 +105,11 @@ const authSlice = createSlice({
     },
     setUnauthenticated(state) {
       state.user = null;
+      state.tenant = null;
       state.isAuthenticated = false;
+    },
+    setTenant(state, action) {
+      state.tenant = action.payload;
     },
   },
   extraReducers: (builder) => {
@@ -77,7 +121,22 @@ const authSlice = createSlice({
       .addCase(login.fulfilled, (state, action) => {
         state.loading = false;
         state.user = action.payload;
+        state.tenant = readStored('tenant');
         state.isAuthenticated = true;
+      })
+      .addCase(signup.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(signup.fulfilled, (state, action) => {
+        state.loading = false;
+        state.user = action.payload;
+        state.tenant = readStored('tenant');
+        state.isAuthenticated = true;
+      })
+      .addCase(signup.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
       })
       .addCase(login.rejected, (state, action) => {
         state.loading = false;
@@ -85,18 +144,21 @@ const authSlice = createSlice({
       })
       .addCase(logout.fulfilled, (state) => {
         state.user = null;
+        state.tenant = null;
         state.isAuthenticated = false;
       })
       .addCase(fetchMe.fulfilled, (state, action) => {
-        state.user = action.payload;
+        state.user = action.payload.user;
+        state.tenant = action.payload.tenant;
         state.isAuthenticated = true;
       })
       .addCase(fetchMe.rejected, (state) => {
         state.user = null;
+        state.tenant = null;
         state.isAuthenticated = false;
       });
   },
 });
 
-export const { clearError, setUnauthenticated } = authSlice.actions;
+export const { clearError, setUnauthenticated, setTenant } = authSlice.actions;
 export default authSlice.reducer;

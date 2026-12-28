@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import tenantScoped from '../tenancy/plugin.js';
 
 const pricingSchema = new mongoose.Schema(
   {
@@ -48,7 +49,7 @@ const imageSchema = new mongoose.Schema(
 
 const productSchema = new mongoose.Schema(
   {
-    productCode: { type: String, required: true, trim: true, unique: true },
+    productCode: { type: String, required: true, trim: true },
     productName: { type: String, required: true, trim: true },
     category: { type: String, trim: true },
     brand: { type: String, trim: true },
@@ -106,6 +107,10 @@ productSchema.methods.toSafeJSON = function () {
     updatedAt: this.updatedAt,
   };
 };
+
+// Workshop-owned: every query is limited to the caller's workshop.
+productSchema.plugin(tenantScoped);
+productSchema.index({ tenantId: 1, productCode: 1 }, { unique: true });
 
 const Product = mongoose.model('Product', productSchema) as mongoose.Model<mongoose.InferSchemaType<typeof productSchema>, {}, { toSafeJSON(): any }>;
 export default Product;

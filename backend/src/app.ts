@@ -1,4 +1,6 @@
 import express from 'express';
+import path from 'node:path';
+import fs from 'node:fs';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
@@ -23,11 +25,20 @@ import stockRoutes from './routes/stockRoutes.js';
 import inventoryRoutes from './routes/inventoryRoutes.js';
 import partOrderRoutes from './routes/partOrderRoutes.js';
 import publicRoutes from './routes/publicRoutes.js';
+import userRoutes from './routes/userRoutes.js';
+import accountRoutes from './routes/accountRoutes.js';
+import platformRoutes from './routes/platformRoutes.js';
 
 const app = express();
 
-// Security & middleware
-app.use(helmet());
+// Behind nginx / a load balancer, trust its X-Forwarded-For so rate limits see client IPs.
+if (env.trustProxy) app.set('trust proxy', env.trustProxy);
+
+// Security headers. Pages of the built frontend skip CSP: the print views open
+// pop-ups that write their own HTML, which would inherit and break under it.
+const apiHelmet = helmet();
+const pageHelmet = helmet({ contentSecurityPolicy: false });
+app.use((req, res, next) => (req.path.startsWith('/api') ? apiHelmet : pageHelmet)(req, res, next));
 app.use(
   cors({
     origin: env.clientUrl,
@@ -41,17 +52,22 @@ if (env.nodeEnv === 'development') {
   app.use(morgan('dev'));
 }
 
-// Health check
-app.get('/', (req, res) =>
-  res.json({ success: true, message: 'AutoGarage API is running', health: '/api/health' })
-);
+// Health check (the root serves the web app instead when STATIC_DIR is set)
+if (!env.staticDir) {
+  app.get('/', (req, res) =>
+    res.json({ success: true, message: `${env.saas.productName} API is running`, health: '/api/health' })
+  );
+}
 
 app.get('/api/health', (req, res) =>
-  res.json({ success: true, message: 'AutoGarage API is running', uptime: process.uptime() })
+  res.json({ success: true, message: `${env.saas.productName} API is running`, uptime: process.uptime() })
 );
 
 // API routes
 app.use('/api/auth', authRoutes);
+app.use('/api/account', accountRoutes);
+app.use('/api/users', userRoutes);
+app.use('/api/platform', platformRoutes);
 app.use('/api/jobcards', jobCardRoutes);
 app.use('/api/estimates', estimateRoutes);
 app.use('/api/customers', customerRoutes);
@@ -64,12 +80,32 @@ app.use('/api/sales', salesRoutes);
 app.use('/api/products', productsRoutes);
 app.use('/api/inventory', inventoryRoutes);
 app.use('/api/stock-transactions', stockRoutes);
-app.use('/api/inventory', inventoryRoutes);
 app.use('/api/part-orders', partOrderRoutes);
 
 // Customer-facing, token authenticated (no login). Mounted last so a public
 // path can never shadow an authenticated API route.
 app.use('/api/public', publicRoutes);
+
+// Production: serve the built frontend from the same origin, with client-side
+// routes (e.g. /jobcards/123, /approval/:token) falling back to index.html.
+if (env.staticDir && fs.existsSync(path.join(env.staticDir, 'index.html'))) {
+  const indexFile = path.join(env.staticDir, 'index.html');
+  app.use(
+    express.static(env.staticDir, {
+      index: false,
+      setHeaders: (res, filePath) => {
+        // Vite fingerprints everything under assets/, so it can be cached for good.
+        if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        }
+      },
+    })
+  );
+  app.get(/^\/(?!api(?:\/|$)).*/, (req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
+    res.sendFile(indexFile);
+  });
+}
 
 // 404 + error handling
 app.use(notFound);

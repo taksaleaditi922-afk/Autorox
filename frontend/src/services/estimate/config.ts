@@ -200,13 +200,14 @@ export const INSPECTION_TEMPLATE: InspectionTemplateCategory[] = [
 // ---------------------------------------------------------------------------
 
 export const DEFAULT_BUSINESS_CONFIG: EstimateBusinessConfig = {
+  // Shown only until the workshop's real profile loads from the API.
   company: {
-    name: 'AutoGarage Workshop',
+    name: '',
     logo: '',
-    address: 'Plot 12, MIDC Industrial Area, Pune, Maharashtra 411019',
-    phone: '+91 20 4000 1234',
-    email: 'service@autogarage.example',
-    gstNumber: '27ABCDE1234F1Z5',
+    address: '',
+    phone: '',
+    email: '',
+    gstNumber: '',
   },
   currency: 'INR',
   defaultTaxRate: 18,

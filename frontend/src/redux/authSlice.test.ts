@@ -44,16 +44,16 @@ describe('login', () => {
 
   it('stores the token and the user on success', async () => {
     post.mockResolvedValueOnce({
-      data: { accessToken: 'jwt-token', user: { id: '1', email: 'admin@autorox.in' } },
+      data: { accessToken: 'jwt-token', user: { id: '1', email: 'admin@example.com' } },
     });
     const redux = makeStore();
 
-    const action: any = await redux.dispatch(login({ email: 'admin@autorox.in', password: 'secret' }));
+    const action: any = await redux.dispatch(login({ email: 'admin@example.com', password: 'secret' }));
 
     expect(login.fulfilled.match(action)).toBe(true);
-    expect(action.payload).toEqual({ id: '1', email: 'admin@autorox.in' });
+    expect(action.payload).toEqual({ id: '1', email: 'admin@example.com' });
     expect(store.get('accessToken')).toBe('jwt-token');
-    expect(JSON.parse(store.get('user') || 'null')).toEqual({ id: '1', email: 'admin@autorox.in' });
+    expect(JSON.parse(store.get('user') || 'null')).toEqual({ id: '1', email: 'admin@example.com' });
     expect(redux.getState().auth.isAuthenticated).toBe(true);
   });
 
@@ -61,7 +61,7 @@ describe('login', () => {
     post.mockRejectedValueOnce(new Error('Network Error'));
     const redux = makeStore();
 
-    const action: any = await redux.dispatch(login({ email: 'admin@autorox.in', password: 'secret' }));
+    const action: any = await redux.dispatch(login({ email: 'admin@example.com', password: 'secret' }));
 
     expect(login.rejected.match(action)).toBe(true);
     expect(action.payload).toMatch(/cannot reach the server/i);
@@ -73,7 +73,7 @@ describe('login', () => {
     post.mockRejectedValueOnce({ response: { status: 401, data: { error: 'Invalid credentials' } } });
     const redux = makeStore();
 
-    const action: any = await redux.dispatch(login({ email: 'admin@autorox.in', password: 'wrong' }));
+    const action: any = await redux.dispatch(login({ email: 'admin@example.com', password: 'wrong' }));
 
     expect(action.payload).toBe('Invalid credentials');
     expect(store.get('accessToken')).toBeUndefined();
@@ -83,7 +83,7 @@ describe('login', () => {
     post.mockRejectedValueOnce({ response: { status: 500, data: {} } });
     const redux = makeStore();
 
-    const action: any = await redux.dispatch(login({ email: 'admin@autorox.in', password: 'secret' }));
+    const action: any = await redux.dispatch(login({ email: 'admin@example.com', password: 'secret' }));
 
     expect(action.payload).toBe('Login failed');
   });

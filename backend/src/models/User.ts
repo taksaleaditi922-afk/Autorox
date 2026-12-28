@@ -1,17 +1,24 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
+import tenantScoped from '../tenancy/plugin.js';
 
 export const ROLES = ['Admin', 'Service Manager', 'Service Advisor', 'Viewer'];
 
 const userSchema = new mongoose.Schema(
   {
-    username: { type: String, trim: true, unique: true, sparse: true },
+    name: { type: String, trim: true, default: '' },
+    username: { type: String, trim: true },
+    // Login identity, so unique across the whole platform (not per workshop).
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     password: { type: String, required: true, minlength: 6, select: false },
     role: { type: String, enum: ROLES, default: 'Service Advisor' },
     advisorId: { type: mongoose.Schema.Types.ObjectId, ref: 'Advisor', default: null },
     isActive: { type: Boolean, default: true },
+    /** Platform operator: can open the console that manages every workshop. */
+    isPlatformAdmin: { type: Boolean, default: false },
     lastLogin: { type: Date, default: null },
+    /** Bumped on password change; tokens issued before it stop working. */
+    tokenVersion: { type: Number, default: 0 },
   },
   { timestamps: true }
 );
@@ -31,14 +38,25 @@ userSchema.methods.matchPassword = async function (enteredPassword) {
 userSchema.methods.toSafeJSON = function () {
   return {
     id: this._id,
+    name: this.name || this.username || '',
     username: this.username,
     email: this.email,
     role: this.role,
     advisorId: this.advisorId,
+    tenantId: this.tenantId,
     isActive: this.isActive,
+    isPlatformAdmin: this.isPlatformAdmin === true,
     lastLogin: this.lastLogin,
   };
 };
+
+// Workshop-owned. Login and token checks look users up with runUnscoped().
+userSchema.plugin(tenantScoped);
+// Usernames are optional; when set they are unique inside the workshop.
+userSchema.index(
+  { tenantId: 1, username: 1 },
+  { unique: true, partialFilterExpression: { username: { $type: 'string' } } }
+);
 
 const User = mongoose.model('User', userSchema) as mongoose.Model<mongoose.InferSchemaType<typeof userSchema>, {}, { matchPassword(password: string): Promise<boolean>; toSafeJSON(): any }>;
 export default User;

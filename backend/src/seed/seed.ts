@@ -1,50 +1,76 @@
-import mongoose from 'mongoose';
-import bcrypt from 'bcryptjs';
-import env from '../config/env.js';
 import { connectDB, disconnectDB } from '../config/db.js';
+import Tenant from '../models/Tenant.js';
+import Settings from '../models/Settings.js';
 import User from '../models/User.js';
 import Advisor from '../models/Advisor.js';
 import Customer from '../models/Customer.js';
 import Vehicle from '../models/Vehicle.js';
 import JobCard, { JOB_STATUS } from '../models/JobCard.js';
 import { generateJobCardNumber } from '../utils/generators.js';
+import { runUnscoped, runWithTenant } from '../tenancy/context.js';
+import { DEFAULT_SERVICE_TYPES } from '../services/tenantService.js';
+
+// Demo data for local development. Everything lives in one "Demo Workshop"
+// (slug `demo`); re-running wipes and refills only that workshop.
+const DEMO_SLUG = 'demo';
+const DEMO_EMAIL = (process.env.DEMO_ADMIN_EMAIL || 'demo@example.com').toLowerCase();
+const DEMO_PASSWORD = process.env.DEMO_ADMIN_PASSWORD || 'demo12345';
 
 const seed = async () => {
   await connectDB();
 
-  // Clean existing demo data (idempotent)
+  const tenant = await runUnscoped(async () => {
+    const existing = await Tenant.findOne({ slug: DEMO_SLUG });
+    if (existing) return existing;
+    const clash = await User.findOne({ email: DEMO_EMAIL });
+    if (clash) throw new Error(`${DEMO_EMAIL} already belongs to another workshop. Set DEMO_ADMIN_EMAIL.`);
+    return Tenant.create({ name: 'Demo Workshop', slug: DEMO_SLUG, status: 'active', plan: 'pro', contact: { name: 'Demo Admin', email: DEMO_EMAIL } });
+  });
+
+  await runWithTenant(tenant._id, () => seedWorkshop());
+  await disconnectDB();
+  process.exit(0);
+};
+
+const seedWorkshop = async () => {
+  // Clean this workshop's demo data (idempotent). Scoped by the tenant plugin.
   await Promise.all([
     User.deleteMany({}),
     Advisor.deleteMany({}),
     Customer.deleteMany({}),
     Vehicle.deleteMany({}),
     JobCard.deleteMany({}),
+    Settings.deleteMany({}),
   ]);
 
-  // Admin user
-  const salt = await bcrypt.genSalt(10);
+  await Settings.create({
+    company: { name: 'Demo Workshop', phone: '9000000000', address: 'Mumbai' },
+    serviceTypes: DEFAULT_SERVICE_TYPES.map((s) => ({ ...s, isActive: true })),
+  });
+
   await User.create({
-    username: 'admin',
-    email: env.seedAdminEmail,
-    password: env.seedAdminPassword,
+    name: 'Demo Admin',
+    email: DEMO_EMAIL,
+    password: DEMO_PASSWORD,
     role: 'Admin',
     isActive: true,
   });
-  console.log('Created admin:', env.seedAdminEmail, '/', env.seedAdminPassword);
+  console.log('Created demo admin:', DEMO_EMAIL, '/', DEMO_PASSWORD);
 
   // Advisors
   const advisorSeed = [
-    { name: 'Mike Johnson', email: 'mike@autorox.in', phone: '9123456789', specializations: ['Engine Repair', 'Transmission'], availability: 'Free' },
-    { name: 'Sara Fernandes', email: 'sara@autorox.in', phone: '9123456790', specializations: ['Paint', 'Detailing'], availability: 'Busy' },
-    { name: 'Rajesh Kumar', email: 'rajesh@autorox.in', phone: '9123456791', specializations: ['Maintenance', 'Inspection'], availability: 'Free' },
+    { name: 'Mike Johnson', email: 'mike@demo.example.com', phone: '9123456789', specializations: ['Engine Repair', 'Transmission'], availability: 'Free' },
+    { name: 'Sara Fernandes', email: 'sara@demo.example.com', phone: '9123456790', specializations: ['Paint', 'Detailing'], availability: 'Busy' },
+    { name: 'Rajesh Kumar', email: 'rajesh@demo.example.com', phone: '9123456791', specializations: ['Maintenance', 'Inspection'], availability: 'Free' },
   ];
   const advisors = await Advisor.insertMany(advisorSeed);
   console.log(`Created ${advisors.length} advisors`);
 
   await User.create({
+    name: 'Sara Fernandes',
     username: 'sara',
-    email: 'sara@autorox.in',
-    password: 'sara123',
+    email: 'sara@demo.example.com',
+    password: 'sara12345',
     role: 'Service Advisor',
     advisorId: advisors[1]._id,
   });
@@ -125,8 +151,6 @@ const seed = async () => {
   console.log(`Created ${jobCardSeed.length} sample job cards`);
 
   console.log('Seed complete.');
-  await disconnectDB();
-  process.exit(0);
 };
 
 seed().catch((err) => {

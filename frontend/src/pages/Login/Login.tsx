@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link as RouterLink } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import {
   Box, Card, CardContent, TextField, Button, Typography, Alert,
   InputAdornment, IconButton, CircularProgress, Divider, Dialog,
-  DialogTitle, DialogContent, DialogActions, LinearProgress,
+  DialogTitle, DialogContent, DialogActions, LinearProgress, Link,
 } from '@mui/material';
 import Visibility from '@mui/icons-material/Visibility';
 import VisibilityOff from '@mui/icons-material/VisibilityOff';
@@ -17,14 +17,17 @@ import api from '../../services/api';
 import { showToast } from '../../redux/uiSlice';
 import LanguageSwitcher from '../../components/LanguageSwitcher';
 import useT from '../../i18n/useT';
+import { PRODUCT_NAME } from '../../brand';
+import { useAuthOptions } from '../../services/authOptions';
 
 export default function Login() {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const t = useT();
+  const authOptions = useAuthOptions();
   const { loading, error } = useAppSelector((state) => state.auth);
-  const [email, setEmail] = useState('admin@autorox.in');
-  const [password, setPassword] = useState('AutoRox#2024');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -47,6 +50,10 @@ export default function Login() {
     setChangeError('');
     if (newPassword !== confirmPassword) {
       setChangeError(t('login.passwordMismatch'));
+      return;
+    }
+    if (newPassword.length < 8) {
+      setChangeError('New password must be at least 8 characters.');
       return;
     }
     setChangeLoading(true);
@@ -110,7 +117,7 @@ export default function Login() {
             }}>
               <DirectionsCarIcon sx={{ fontSize: 28, color: 'white' }} />
             </Box>
-            <Typography variant="h5" fontWeight={800} color="primary.main" sx={{ letterSpacing: '-0.02em' }}>AutoGarage</Typography>
+            <Typography variant="h5" fontWeight={800} color="primary.main" sx={{ letterSpacing: '-0.02em' }}>{PRODUCT_NAME}</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, fontSize: '0.8125rem' }}>{t('login.systemName')}</Typography>
           </Box>
           <Divider sx={{ mb: 3 }} />
@@ -144,10 +151,20 @@ export default function Login() {
 
           <Button size="small" variant="text" onClick={() => setChangeOpen(true)} sx={{ display: 'block', mx: 'auto', mt: 1 }}>{t('action.changePassword')}</Button>
 
-          <Box sx={{ mt: 3, p: 1.5, bgcolor: 'grey.50', borderRadius: 1.5, border: '1px solid', borderColor: 'grey.200' }}>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', fontWeight: 600, mb: 0.5, fontSize: '0.7rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{t('login.demoCredentials')}</Typography>
-            <Typography variant="caption" color="text.secondary" sx={{ fontFamily: 'monospace', display: 'block' }}>admin@autorox.in / AutoRox#2024</Typography>
-          </Box>
+          {authOptions && (
+            <>
+              <Divider sx={{ mt: 2.5, mb: 2 }} />
+              <Typography variant="body2" color="text.secondary" textAlign="center">
+                {authOptions.signupEnabled ? (
+                  <>New workshop?{' '}<Link component={RouterLink} to="/signup" fontWeight={600}>Create an account</Link></>
+                ) : authOptions.supportEmail ? (
+                  <>Need an account?{' '}<Link href={`mailto:${authOptions.supportEmail}`} fontWeight={600}>Contact {PRODUCT_NAME}</Link></>
+                ) : (
+                  <>Need an account? Contact {PRODUCT_NAME}.</>
+                )}
+              </Typography>
+            </>
+          )}
         </CardContent>
       </Card>
 
@@ -161,7 +178,7 @@ export default function Login() {
             <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>{t('login.changeHint')}</Typography>
             {changeError && <Alert severity="error" sx={{ mb: 1.5 }}>{changeError}</Alert>}
             <TextField label={t('login.currentPassword')} type="password" fullWidth required size="small" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} margin="dense" autoComplete="current-password" />
-            <TextField label={t('login.newPassword')} type="password" fullWidth required size="small" inputProps={{ minLength: 6 }} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} margin="dense" autoComplete="new-password" />
+            <TextField label={t('login.newPassword')} type="password" fullWidth required size="small" inputProps={{ minLength: 8 }} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} margin="dense" autoComplete="new-password" />
             {newPassword && <>
               <LinearProgress variant="determinate" value={passwordScore * 25} color={passwordScore < 3 ? 'warning' : 'success'} sx={{ mt: 1, mb: 0.5, height: 4, borderRadius: 2 }} />
               <Typography variant="caption" color="text.secondary">{t('login.passwordStrength')}</Typography>

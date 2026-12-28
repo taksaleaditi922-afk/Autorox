@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import tenantScoped from '../tenancy/plugin.js';
 import { APPROVAL_STATUSES, LINE_DISCOUNT_TYPES, LINE_TAX_TYPES, LINE_UNITS } from '../utils/jobCardMath.js';
 
 export const JOB_STATUS = Object.freeze({
@@ -154,7 +155,8 @@ const inspectionEntrySchema = new mongoose.Schema(
 // here so a job card can be reprinted exactly as it was approved.
 const staffAssignmentSchema = new mongoose.Schema({ staffId: String, name: String, assignedAt: Date }, { _id: false });
 
-const serviceLineSchema = new mongoose.Schema(
+// Also used by counter sales (models/Sale.ts), which bill the same kind of lines.
+export const serviceLineSchema = new mongoose.Schema(
   {
     assignedMechanic: { type: staffAssignmentSchema, default: null },
     catalogId: { type: String, trim: true },
@@ -334,9 +336,18 @@ const auditEntrySchema = new mongoose.Schema(
   { _id: false }
 );
 
+/** One inventory item a delivered job card took out of stock. */
+const stockIssueSchema = new mongoose.Schema(
+  {
+    productId: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', required: true },
+    qty: { type: Number, required: true, min: 0 },
+  },
+  { _id: false }
+);
+
 const jobCardSchema = new mongoose.Schema(
   {
-    jobCardNumber: { type: String, required: true, unique: true, trim: true },
+    jobCardNumber: { type: String, required: true, trim: true },
     status: { type: String, enum: STATUS_VALUES, default: JOB_STATUS.NEW },
     isDraft: { type: Boolean, default: false },
     source: { type: String, enum: BOOKING_SOURCES, default: 'Walk-in' },
@@ -375,6 +386,15 @@ const jobCardSchema = new mongoose.Schema(
       totalAmount: { type: Number, default: 0 },
     },
     documents: [documentSchema],
+    /**
+     * Inventory taken out of stock when the vehicle was delivered, so it can be
+     * put back exactly if the job is reopened, cancelled or deleted, and so
+     * edits after delivery move only the difference. Null stockIssuedAt means
+     * this job card has not taken anything (including ones delivered before
+     * stock tracking existed).
+     */
+    stockIssued: { type: [stockIssueSchema], default: [] },
+    stockIssuedAt: { type: Date, default: null },
     notes: { type: String, trim: true },
     audit: [auditEntrySchema],
     createdBy: { type: String, trim: true },
@@ -391,6 +411,10 @@ jobCardSchema.index({ 'service.priority': 1 });
 jobCardSchema.index({ 'service.estimatedDelivery': 1 });
 jobCardSchema.index({ createdAt: -1 });
 jobCardSchema.index({ 'advisor.advisorId': 1 });
+
+// Workshop-owned: every query is limited to the caller's workshop.
+jobCardSchema.plugin(tenantScoped);
+jobCardSchema.index({ tenantId: 1, jobCardNumber: 1 }, { unique: true });
 
 const JobCard = mongoose.model('JobCard', jobCardSchema);
 export default JobCard;

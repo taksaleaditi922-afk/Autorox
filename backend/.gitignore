@@ -1,5 +1,6 @@
 node_modules/
-data/
+# Local MongoDB files (source catalogs under src/data must be tracked).
+/data/
 .tools/
 .env
 uploads/*
@@ -7,3 +8,4 @@ uploads/*
 npm-debug.log*
 *.log
 .DS_Store
+backups/

@@ -103,6 +103,8 @@ export default function CatalogPicker({
   const debouncedQuery = useDebounce(query, 350);
   const abortRef = useRef<AbortController | null>(null);
   const facets = useMemo(() => catalogService.catalogFacets(), []);
+  // Parts are the workshop's own inventory; its categories and brands come with the list.
+  const [partFacets, setPartFacets] = useState<{ categories: string[]; brands: string[] }>({ categories: [], brands: [] });
 
   const load = useCallback(async () => {
     if (tab === 'custom') {
@@ -138,6 +140,7 @@ export default function CatalogPicker({
 
       const res = await search(filters, controller.signal);
       setResult(res);
+      if (tab === 'parts' && res.facets) setPartFacets(res.facets);
     } catch (err: any) {
       if (err?.name !== 'CanceledError' && err?.name !== 'AbortError') {
         setError('Could not load the catalogue. Showing what is available locally.');
@@ -243,7 +246,7 @@ export default function CatalogPicker({
                     sx={{ minWidth: 150 }}
                   >
                     <MenuItem value="">All</MenuItem>
-                    {facets.partCategories.map((c) => (
+                    {partFacets.categories.map((c) => (
                       <MenuItem key={c} value={c}>
                         {c}
                       </MenuItem>
@@ -258,7 +261,7 @@ export default function CatalogPicker({
                     sx={{ minWidth: 140 }}
                   >
                     <MenuItem value="">All</MenuItem>
-                    {facets.partBrands.map((b) => (
+                    {partFacets.brands.map((b) => (
                       <MenuItem key={b} value={b}>
                         {b}
                       </MenuItem>
@@ -289,6 +292,24 @@ export default function CatalogPicker({
                   </Grid>
                 ))}
               </Grid>
+            ) : items.length === 0 && tab === 'parts' && !debouncedQuery && !category && !brand ? (
+              <EmptyState
+                title="No parts in your inventory yet"
+                description="This list shows your own stock. Add parts in Inventory (they appear here with live stock), or use the Custom tab for a one-off item."
+                action={
+                  <Stack direction="row" spacing={1} justifyContent="center">
+                    <Button size="small" variant="contained" href="/inventory/add" target="_blank" rel="noopener">
+                      Add parts to Inventory
+                    </Button>
+                    <Button size="small" onClick={() => setTab('custom')}>
+                      Use Custom item
+                    </Button>
+                    <Button size="small" startIcon={<RefreshIcon fontSize="small" />} onClick={() => void load()}>
+                      Refresh
+                    </Button>
+                  </Stack>
+                }
+              />
             ) : items.length === 0 ? (
               <EmptyState
                 title="No matches found"

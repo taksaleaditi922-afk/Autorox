@@ -149,6 +149,7 @@ async function searchCatalog<T>(
           total: body.data.length,
           totalPages: 1,
         },
+        ...(body.facets ? { facets: body.facets } : {}),
       };
     }
     throw new Error('The catalog API returned an invalid response');

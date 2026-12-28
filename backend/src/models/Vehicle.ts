@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import tenantScoped from '../tenancy/plugin.js';
 
 export const FUEL_TYPES = ['Petrol', 'Diesel', 'Electric', 'Hybrid', 'CNG'];
 
@@ -7,7 +8,6 @@ const vehicleSchema = new mongoose.Schema(
     registrationNumber: {
       type: String,
       required: true,
-      unique: true,
       uppercase: true,
       trim: true,
     },
@@ -29,6 +29,10 @@ const vehicleSchema = new mongoose.Schema(
 );
 
 vehicleSchema.index({ make: 1, model: 1 });
+
+// Workshop-owned: every query is limited to the caller's workshop.
+vehicleSchema.plugin(tenantScoped);
+vehicleSchema.index({ tenantId: 1, registrationNumber: 1 }, { unique: true });
 
 const Vehicle = mongoose.model('Vehicle', vehicleSchema);
 export default Vehicle;

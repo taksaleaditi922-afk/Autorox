@@ -10,6 +10,8 @@ import {
   recordPayment,
   getPaymentHistory,
   getInvoice,
+  createCounterSale,
+  updateCounterSale,
 } from '../controllers/saleController.js';
 import { protect } from '../middleware/auth.js';
 import validate from '../middleware/validate.js';
@@ -20,6 +22,10 @@ const { body, param } = expressValidator;
 router.use(protect);
 
 router.get('/', getSales);
+
+// Counter Sale wizard bills (job-card style lines). Validated in the service.
+router.post('/counter-sale', createCounterSale);
+router.put('/:id/counter-sale', param('id').isMongoId(), validate, updateCounterSale);
 
 router.post(
   '/',

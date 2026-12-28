@@ -30,13 +30,15 @@ export interface EstimateBusinessConfig {
 }
 
 export const DEFAULT_ESTIMATE_CONFIG: EstimateBusinessConfig = {
+  // Blank on purpose: each workshop's details come from its own Settings, and
+  // a made-up address or GST number must never appear on a real estimate.
   company: {
-    name: 'AutoGarage Workshop',
+    name: 'My Workshop',
     logo: '',
-    address: 'Plot 12, MIDC Industrial Area, Pune, Maharashtra 411019',
-    phone: '+91 20 4000 1234',
-    email: 'service@autogarage.example',
-    gstNumber: '27ABCDE1234F1Z5',
+    address: '',
+    phone: '',
+    email: '',
+    gstNumber: '',
   },
   currency: 'INR',
   defaultTaxRate: 18,
@@ -56,7 +58,7 @@ export const DEFAULT_ESTIMATE_CONFIG: EstimateBusinessConfig = {
   ],
 };
 
-/** Merge the Settings singleton over the deployment defaults. */
+/** Merge the current workshop's Settings over the deployment defaults. */
 export async function getEstimateBusinessConfig(): Promise<EstimateBusinessConfig> {
   let settings: any = null;
   try {
@@ -81,7 +83,7 @@ export async function getEstimateBusinessConfig(): Promise<EstimateBusinessConfi
       address: settings?.company?.address || DEFAULT_ESTIMATE_CONFIG.company.address,
       phone: settings?.company?.phone || DEFAULT_ESTIMATE_CONFIG.company.phone,
       email: settings?.company?.email || DEFAULT_ESTIMATE_CONFIG.company.email,
-      gstNumber: overrides('COMPANY_GST_NUMBER', DEFAULT_ESTIMATE_CONFIG.company.gstNumber),
+      gstNumber: settings?.company?.gstNumber || DEFAULT_ESTIMATE_CONFIG.company.gstNumber,
     },
     currency: settings?.currency || DEFAULT_ESTIMATE_CONFIG.currency,
     defaultTaxRate:

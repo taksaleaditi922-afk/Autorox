@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import tenantScoped from '../tenancy/plugin.js';
 
 // ---------------------------------------------------------------------------
 // Estimate document.
@@ -335,7 +336,7 @@ const estimateSchema = new mongoose.Schema(
   {
     // Optional now: a 4-step estimate starts from a vehicle/customer, not a job card.
     jobCardId: { type: mongoose.Schema.Types.ObjectId, ref: 'JobCard', required: false, default: null },
-    estimateNumber: { type: String, required: true, unique: true, trim: true },
+    estimateNumber: { type: String, required: true, trim: true },
     status: { type: String, enum: ESTIMATE_STATUSES, default: 'Draft' },
 
     // --- 4-step workflow ---
@@ -415,6 +416,10 @@ estimateSchema.methods.toMaskedJSON = function () {
   }
   return obj;
 };
+
+// Workshop-owned: every query is limited to the caller's workshop.
+estimateSchema.plugin(tenantScoped);
+estimateSchema.index({ tenantId: 1, estimateNumber: 1 }, { unique: true });
 
 const Estimate = mongoose.model('Estimate', estimateSchema);
 export default Estimate;

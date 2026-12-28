@@ -72,20 +72,42 @@ npm --prefix frontend install
 copy backend\.env.example  backend\.env
 copy frontend\.env.example frontend\.env
 
-# 3) Seed the database (optional but recommended)
-npm --prefix backend run seed
+# 3) Start MongoDB and create the platform admin account (keeps existing data).
+#    Set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD in backend/.env first.
+npm --prefix backend run db:start
+npm --prefix backend run seed:admin
 
-# 4) Start the backend  -> http://localhost:5000
+# 4) Start the backend  -> http://localhost:9014
 npm --prefix backend run dev
 
 # 5) Start the frontend -> http://localhost:5173
 npm --prefix frontend run dev
 ```
 
-### Demo login
-```
-Email:    admin@autorox.in
-Password: admin123
+### Signing in
+
+- **Workshops** create their own account at `/signup` (free trial, `TRIAL_DAYS`).
+- **You, the operator**: `seed:admin` creates a platform administrator from `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD`. That account sees **All Workshops** in the sidebar.
+- **Demo data**: `npm --prefix backend run seed` creates (or refills) a separate *Demo Workshop* and signs in as `demo@example.com` / `demo12345`. It never touches other workshops.
+
+## 🏢 Multi-workshop SaaS
+
+Every workshop is a **tenant**. All business records (job cards, estimates, customers, vehicles, inventory, sales, settings, users) carry a `tenantId`, and isolation is enforced in one place:
+
+- `backend/src/tenancy/context.ts`: each authenticated request runs inside its workshop's context (Node `AsyncLocalStorage`).
+- `backend/src/tenancy/plugin.ts`: a Mongoose plugin on every workshop-owned model adds `{ tenantId }` to every query, update, delete, `populate`, `aggregate`, `insertMany` and `bulkWrite`, and stamps new documents. A query with **no** context throws instead of reading every workshop. Code that legitimately spans workshops (login, public approval links, the platform console, migrations) uses `runUnscoped()`.
+- Numbers that must be unique (job card, estimate, bill, PO, product code, vehicle registration) are unique **per workshop**. Login emails are unique across the platform.
+
+**Plans and access** (`backend/src/tenancy/plans.ts`): `trial`, `starter`, `growth`, `pro` with user and monthly job-card limits. A trial that has ended, or a cancelled subscription, is **read-only** (data stays visible and printable). A **suspended** workshop cannot sign in. The platform administrator changes plan, status, trial end and paid-until dates from **All Workshops**; payment collection is not automated yet.
+
+**Team**: workshop Admins add staff, change roles, deactivate and reset passwords under **Team**. Changing or resetting a password signs that user out everywhere.
+
+**Upgrading an existing single-workshop database**: back it up (`mongodump`), then run `npm --prefix backend run migrate:tenancy`. It moves all existing records into one workshop (named from Settings, or `MIGRATION_WORKSHOP_NAME`), grants `SEED_ADMIN_EMAIL` platform access and swaps the old global unique indexes for per-workshop ones. Safe to re-run.
+
+**Isolation tests** run against a real MongoDB replica set:
+
+```bash
+TEST_MONGODB_URI="mongodb://127.0.0.1:27017/?replicaSet=rs0" npm --prefix backend test -- src/tenancy
 ```
 
 ### Vehicle registry lookup (optional)
@@ -127,7 +149,7 @@ Related endpoints: `PATCH /api/jobcards/:id/advance` (record or clear a deposit)
 ### Kitchen-sink script (root package.json)
 ```bash
 npm run install:all
-npm run seed
+npm --prefix backend run seed:admin   # platform administrator
 npm run dev:backend
 npm run dev:frontend
 npm run build:frontend
@@ -136,7 +158,7 @@ npm run build:frontend
 
 ## 🔌 API Overview
 
-Base URL: `http://localhost:5000/api`
+Base URL: `http://localhost:9014/api`
 
 | Method & Path | Description |
 |---------------|-------------|
@@ -174,8 +196,10 @@ Key indexes: `jobcards.jobCardNumber` (unique), `jobcards.vehicle.registrationNu
 
 ## 🔒 Role-based Access (RBAC)
 
-- **Admin** — full access
-- **Service Manager** — manage job cards & advisors, view reports
+Roles apply inside one workshop. A separate **platform administrator** flag (set by `seed:admin`) opens the cross-workshop console.
+
+- **Admin** — full access to their workshop, including Team and Plan & usage
+- **Service Manager** — manage job cards & advisors, view reports and the team list
 - **Service Advisor** — create/view assigned job cards, update status
 - **Viewer** — read-only
 
@@ -185,10 +209,13 @@ Key indexes: `jobcards.jobCardNumber` (unique), `jobcards.vehicle.registrationNu
 
 ## 🚀 Deployment Notes
 
-- Configure `.env` with strong `JWT_SECRET` / `JWT_REFRESH_SECRET`.
+- Configure `.env` with strong `JWT_SECRET` / `JWT_REFRESH_SECRET` (32+ random characters; the server refuses to start in production without them).
 - Set `NODE_ENV=production` (enables secure httpOnly cookies + disables dev logging).
-- Point `CLIENT_URL` at the deployed frontend origin for CORS.
+- Point `CLIENT_URL` and `PUBLIC_APP_URL` at the deployed frontend origin.
+- Use a MongoDB **replica set** (MongoDB Atlas works) — stock movements use transactions.
+- Behind nginx set `TRUST_PROXY=1` so login/signup rate limits see real client IPs.
 - Serve the built `frontend/dist/` via any static host and proxy `/api` to the backend.
+- Uploaded files live in `UPLOAD_DIR` on the API server: put it on persistent storage and back it up with the database.
 
 ---
 

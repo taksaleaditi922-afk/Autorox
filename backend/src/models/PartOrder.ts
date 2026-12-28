@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import tenantScoped from '../tenancy/plugin.js';
 const itemSchema = new mongoose.Schema({
   productId: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', required: true },
   partName: { type: String, required: true }, partNumber: { type: String, required: true },
@@ -12,7 +13,7 @@ const itemSchema = new mongoose.Schema({
   taxAmount: Number, discountTotal: Number, totalAmount: Number,
 }, { _id: false });
 const schema = new mongoose.Schema({
-  orderNumber: { type: String, required: true, unique: true },
+  orderNumber: { type: String, required: true },
   vendorId: { type: String, default: null },
   vendorName: { type: String, default: '' }, vendorPhone: String,
   customerName: String, notes: String,
@@ -29,4 +30,8 @@ const schema = new mongoose.Schema({
   deletedAt: { type: Date, default: null },
 }, { timestamps: true });
 schema.index({ status: 1, orderDate: -1 });
+// Workshop-owned: every query is limited to the caller's workshop.
+schema.plugin(tenantScoped);
+schema.index({ tenantId: 1, orderNumber: 1 }, { unique: true });
+
 export default mongoose.model('PartOrder', schema);

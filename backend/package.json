@@ -11,8 +11,12 @@
     "db:setup": "node scripts/ensure-mongo.mjs --install",
     "db:start": "node scripts/ensure-mongo.mjs",
     "build": "tsc -p tsconfig.json",
+    "seed:admin": "tsx src/seed/admin.ts",
     "seed": "tsx src/seed/seed.ts",
     "migrate:inventory": "tsx src/migrations/20261001-inventory-upgrade.ts",
+    "migrate:tenancy": "tsx src/migrations/20261224-multi-tenancy.ts",
+    "backup": "tsx src/ops/backup.ts",
+    "restore": "tsx src/ops/restore.ts",
     "test": "vitest run"
   },
   "keywords": [
