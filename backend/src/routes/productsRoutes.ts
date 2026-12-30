@@ -9,18 +9,20 @@ import {
   updateStock,
   checkStock,
 } from '../controllers/productController.js';
-import { protect, authorize } from '../middleware/auth.js';
+import { protect } from '../middleware/auth.js';
+import { requirePermission } from '../middleware/permissions.js';
 import validate from '../middleware/validate.js';
 
 const router = express.Router();
 const { body, param } = expressValidator;
 
 router.use(protect);
+router.use(requirePermission('inventory.view'));
 
 router.get('/', getProducts);
 router.post(
   '/',
-  authorize('Admin', 'Service Manager', 'Service Advisor'),
+  requirePermission('inventory.stock', 'inventory.edit'),
   [
     body('productCode').notEmpty().withMessage('Product code is required'),
     body('productName').notEmpty().withMessage('Product name is required'),
@@ -32,11 +34,12 @@ router.post(
 
 router.route('/:id')
   .get(param('id').isMongoId(), validate, getProduct)
-  .put(authorize('Admin', 'Service Manager'), param('id').isMongoId(), validate, updateProduct)
-  .delete(authorize('Admin'), param('id').isMongoId(), validate, deleteProduct);
+  .put(requirePermission('inventory.edit'), param('id').isMongoId(), validate, updateProduct)
+  .delete(requirePermission('inventory.delete'), param('id').isMongoId(), validate, deleteProduct);
 
 router.patch(
   '/:id/stock',
+  requirePermission('inventory.stock', 'inventory.edit'),
   [
     param('id').isMongoId(),
     body('quantity').optional().isNumeric().withMessage('Quantity must be a number'),

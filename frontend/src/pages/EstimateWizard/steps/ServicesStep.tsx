@@ -37,6 +37,7 @@ import CatalogPicker from '../../../components/estimate/CatalogPicker';
 import LineItemTable from '../../../components/estimate/LineItemTable';
 import LineItemForm from '../../../components/estimate/LineItemForm';
 import EstimateTotals from '../../../components/estimate/EstimateTotals';
+import { WarningMark } from '../../../components/estimate/InspectionStatusIcon';
 import { ConfirmDialog, SectionCard } from '../../../components/estimate/primitives';
 
 export default function ServicesStep() {
@@ -130,7 +131,7 @@ export default function ServicesStep() {
                 <Box sx={{ mb: 2 }}>
                   {Object.entries(lineItemErrors).map(([path, message]) => (
                     <Typography key={path} variant="body2" color="error.main">
-                      ⚠ {message}
+                      <WarningMark />{message}
                     </Typography>
                   ))}
                 </Box>

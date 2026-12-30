@@ -24,31 +24,50 @@ import NotificationsIcon from '@mui/icons-material/Notifications';
 import GroupIcon from '@mui/icons-material/Group';
 import WorkspacePremiumIcon from '@mui/icons-material/WorkspacePremium';
 import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
-import { logout, setTenant } from '../redux/authSlice';
+import EventAvailableIcon from '@mui/icons-material/EventAvailable';
+import PolicyIcon from '@mui/icons-material/Policy';
+import BadgeIcon from '@mui/icons-material/Badge';
+import LockResetIcon from '@mui/icons-material/LockReset';
+import BuildRoundedIcon from '@mui/icons-material/BuildRounded';
+import { logout, setTenant, setUser } from '../redux/authSlice';
+import { usePermissions } from '../utils/permissions';
+import { tokens } from '../styles/theme';
 import api from '../services/api';
 import { PRODUCT_NAME, initials } from '../brand';
 import { showToast } from '../redux/uiSlice';
 import LanguageSwitcher from '../components/LanguageSwitcher';
 import useT from '../i18n/useT';
 
-const drawerWidth = 280;
+const drawerWidth = 252;
 
-const NAV = [
-  { labelKey: 'nav.dashboard', path: '/', icon: DashboardIcon, sectionKey: 'section.overview' },
-  { labelKey: 'nav.jobCards', path: '/jobcards', icon: AssignmentIcon, sectionKey: 'section.operations' },
-  { labelKey: 'nav.estimates', path: '/estimates', icon: ReceiptIcon, sectionKey: 'section.operations' },
-  { labelKey: 'nav.sellProducts', path: '/counter-sale', icon: ShoppingCartIcon, sectionKey: 'section.operations' },
-  { labelKey: 'nav.customers', path: '/customers', icon: PeopleIcon, sectionKey: 'section.directory' },
-  { labelKey: 'nav.vehicles', path: '/vehicles', icon: DirectionsCarIcon, sectionKey: 'section.directory' },
-  { labelKey: 'nav.advisors', path: '/advisors', icon: SupportAgentIcon, sectionKey: 'section.directory' },
-  { labelKey: 'nav.reports', path: '/reports', icon: AssessmentIcon, sectionKey: 'section.insights' },
-  { labelKey: 'nav.inventory', path: '/inventory', icon: InventoryIcon, sectionKey: 'section.inventory' },
-  { labelKey: 'nav.partOrders', path: '/part-orders', icon: LocalShippingIcon, sectionKey: 'section.inventory' },
-  { labelKey: 'nav.settings', path: '/settings', icon: SettingsIcon, sectionKey: 'section.system' },
-  { labelKey: 'nav.team', path: '/team', icon: GroupIcon, sectionKey: 'section.system', roles: ['Admin', 'Service Manager'] },
-  { labelKey: 'nav.plan', path: '/account', icon: WorkspacePremiumIcon, sectionKey: 'section.system', roles: ['Admin'] },
-  { labelKey: 'nav.platform', path: '/platform', icon: AdminPanelSettingsIcon, sectionKey: 'section.platform', platformOnly: true },
-] as Array<{ labelKey: string; path: string; icon: any; sectionKey: string; roles?: string[]; platformOnly?: boolean }>;
+type NavItem = { labelKey?: string; label?: string; path: string; icon: any; sectionKey?: string; section?: string; perm?: string; badge?: 'bookings' | 'requests'; exact?: boolean };
+
+// Workshop menu: each item shows only when the user's role allows it.
+const NAV: NavItem[] = [
+  { labelKey: 'nav.dashboard', path: '/', icon: DashboardIcon, sectionKey: 'section.overview', perm: 'dashboard.view' },
+  { label: 'Online bookings', path: '/bookings', icon: EventAvailableIcon, sectionKey: 'section.operations', perm: 'bookings.view', badge: 'bookings' },
+  { labelKey: 'nav.jobCards', path: '/jobcards', icon: AssignmentIcon, sectionKey: 'section.operations', perm: 'jobcards.view' },
+  { labelKey: 'nav.estimates', path: '/estimates', icon: ReceiptIcon, sectionKey: 'section.operations', perm: 'estimates.view' },
+  { labelKey: 'nav.sellProducts', path: '/counter-sale', icon: ShoppingCartIcon, sectionKey: 'section.operations', perm: 'sales.view' },
+  { labelKey: 'nav.customers', path: '/customers', icon: PeopleIcon, sectionKey: 'section.directory', perm: 'customers.view' },
+  { labelKey: 'nav.vehicles', path: '/vehicles', icon: DirectionsCarIcon, sectionKey: 'section.directory', perm: 'vehicles.view' },
+  { labelKey: 'nav.advisors', path: '/advisors', icon: SupportAgentIcon, sectionKey: 'section.directory', perm: 'advisors.view' },
+  { labelKey: 'nav.reports', path: '/reports', icon: AssessmentIcon, sectionKey: 'section.insights', perm: 'reports.view' },
+  { labelKey: 'nav.inventory', path: '/inventory', icon: InventoryIcon, sectionKey: 'section.inventory', perm: 'inventory.view' },
+  { labelKey: 'nav.partOrders', path: '/part-orders', icon: LocalShippingIcon, sectionKey: 'section.inventory', perm: 'partOrders.view' },
+  { labelKey: 'nav.settings', path: '/settings', icon: SettingsIcon, sectionKey: 'section.system', perm: 'settings.view' },
+  { labelKey: 'nav.team', path: '/team', icon: GroupIcon, sectionKey: 'section.system', perm: 'team.view', badge: 'requests' },
+  { label: 'Audit log', path: '/audit', icon: PolicyIcon, sectionKey: 'section.system', perm: 'audit.view' },
+  { labelKey: 'nav.plan', path: '/account', icon: WorkspacePremiumIcon, sectionKey: 'section.system', perm: 'billing.view' },
+];
+
+// Platform staff run the platform only: no workshop screens.
+const PLATFORM_NAV: NavItem[] = [
+  { label: 'Workshops', path: '/platform', icon: AdminPanelSettingsIcon, section: 'Platform', perm: 'platform.workshops.view', exact: true },
+  { label: 'Password requests', path: '/platform/requests', icon: LockResetIcon, section: 'Platform', perm: 'platform.users.edit', badge: 'requests' },
+  { label: 'Platform staff', path: '/platform/staff', icon: BadgeIcon, section: 'Governance', perm: 'platform.workshops.view' },
+  { label: 'Audit log', path: '/platform/audit', icon: PolicyIcon, section: 'Governance', perm: 'platform.audit.view' },
+];
 
 function daysUntil(date?: string | null) {
   if (!date) return null;
@@ -63,10 +82,15 @@ export default function Layout() {
   const user = useAppSelector((state) => state.auth.user);
   const tenant = useAppSelector((state) => state.auth.tenant);
   const isMobile = useMediaQuery('(max-width:900px)');
-  const nav = NAV.filter((item) =>
-    (!item.roles || item.roles.includes(user?.role)) && (!item.platformOnly || user?.isPlatformAdmin));
+  const { can, canPlatform, isPlatform, platformRole } = usePermissions();
+  const nav = isPlatform
+    ? PLATFORM_NAV.filter((item) => !item.perm || canPlatform(item.perm))
+    : NAV.filter((item) => !item.perm || can(item.perm));
+  const sectionOf = (item: NavItem) => item.section || (item.sectionKey ? t(item.sectionKey) : '');
+  const labelOf = (item: NavItem) => item.label || (item.labelKey ? t(item.labelKey) : '');
+  const [badges, setBadges] = useState<{ bookings: number; requests: number }>({ bookings: 0, requests: 0 });
 
-  // Keep the workshop's plan / trial status fresh (it can change on the server).
+  // Keep the session fresh: plan / trial status, permissions and role can change on the server.
   useEffect(() => {
     api.get('/auth/me')
       .then((res) => {
@@ -74,9 +98,26 @@ export default function Layout() {
           localStorage.setItem('tenant', JSON.stringify(res.data.tenant));
           dispatch(setTenant(res.data.tenant));
         }
+        if (res.data?.user) dispatch(setUser(res.data.user));
       })
       .catch(() => { /* the API client handles expired sessions */ });
   }, [dispatch]);
+
+  // Counters next to menu items: new online bookings, password reset requests.
+  const canBookings = !isPlatform && can('bookings.view');
+  const canTeam = !isPlatform && can('team.view');
+  const canRequests = isPlatform && canPlatform('platform.users.edit');
+  const refreshBadges = useCallback(() => {
+    if (canBookings) api.get('/bookings/summary').then((res) => setBadges((b) => ({ ...b, bookings: res.data?.data?.upcomingNew || 0 }))).catch(() => {});
+    if (canTeam) api.get('/users').then((res) => setBadges((b) => ({ ...b, requests: (res.data?.data || []).filter((u: any) => u.isActive && u.passwordResetRequestedAt).length }))).catch(() => {});
+    if (canRequests) api.get('/platform/password-requests').then((res) => setBadges((b) => ({ ...b, requests: (res.data?.data || []).length }))).catch(() => {});
+  }, [canBookings, canTeam, canRequests]);
+  useEffect(() => {
+    refreshBadges();
+    const timer = window.setInterval(refreshBadges, 120000);
+    window.addEventListener('badges:refresh', refreshBadges);
+    return () => { window.clearInterval(timer); window.removeEventListener('badges:refresh', refreshBadges); };
+  }, [refreshBadges]);
 
   const trialDays = tenant?.status === 'trialing' ? daysUntil(tenant?.trialEndsAt) : null;
   const [open, setOpen] = useState(!isMobile);
@@ -162,35 +203,24 @@ export default function Layout() {
     navigate('/login');
   };
 
-  const isActive = (path) => {
-    if (path === '/') return location.pathname === '/';
-    return location.pathname.startsWith(path);
+  const isActive = (item: NavItem) => {
+    if (item.path === '/' || item.exact) return location.pathname === item.path;
+    return location.pathname.startsWith(item.path);
   };
 
 const drawerContent = (
     <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-start', px: 3, py: 3, height: 'auto' }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 3 }}>
-          <Box
-            sx={{
-              width: 48, height: 48, borderRadius: 4,
-              background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              color: 'white', fontWeight: 900, fontSize: 18,
-              boxShadow: '0 4px 16px rgba(11,36,71,0.3)',
-              '&:hover': { transform: 'scale(1.05)' },
-            }}
-          >
-            {initials(tenant?.name)}
-          </Box>
-          <Box sx={{ minWidth: 0 }}>
-            <Typography variant="h6" noWrap title={tenant?.name} sx={{ fontWeight: 800, color: 'primary.main', lineHeight: 1.2, letterSpacing: '-0.02em', maxWidth: 170 }}>
-              {tenant?.name || PRODUCT_NAME}
-            </Typography>
-            <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.65rem', letterSpacing: '0.05em', textTransform: 'uppercase', marginTop: 0.5 }}>
-              {tenant?.name ? PRODUCT_NAME : t('app.tagline')}
-            </Typography>
-          </Box>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, px: 2.25, height: 58, borderBottom: `1px solid ${tokens.line}` }}>
+        <Box sx={{ width: 34, height: 34, borderRadius: 2.5, background: tokens.primaryGradient, display: 'grid', placeItems: 'center', color: '#fff', fontWeight: 800, fontSize: 13, flexShrink: 0, boxShadow: '0 6px 14px rgba(7,92,166,.25)' }}>
+          {isPlatform ? <BuildRoundedIcon sx={{ fontSize: 18 }} /> : initials(tenant?.name)}
+        </Box>
+        <Box sx={{ minWidth: 0, flex: 1 }}>
+          <Typography noWrap title={isPlatform ? PRODUCT_NAME : tenant?.name} sx={{ fontFamily: 'Manrope, sans-serif', fontWeight: 800, color: tokens.ink, lineHeight: 1.15, fontSize: '0.98rem', letterSpacing: '-0.01em' }}>
+            {isPlatform ? PRODUCT_NAME : tenant?.name || PRODUCT_NAME}
+          </Typography>
+          <Typography noWrap sx={{ fontSize: '0.7rem', color: 'text.secondary', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase' }}>
+            {isPlatform ? 'Platform console' : tenant?.name ? PRODUCT_NAME : t('app.tagline')}
+          </Typography>
         </Box>
         {!isMobile && (
           <Tooltip title={t('action.collapseSidebar')}>
@@ -200,48 +230,53 @@ const drawerContent = (
           </Tooltip>
         )}
       </Box>
-      <Divider sx={{ my: 1 }} />
-      <List sx={{ px: 1.5, py: 1, flexGrow: 1, overflowY: 'auto' }}>
+      <List sx={{ px: 1.25, py: 1, flexGrow: 1, overflowY: 'auto' }}>
         {nav.map((item, idx) => {
           const Icon = item.icon;
-          const active = isActive(item.path);
-          const showSection = idx === 0 || nav[idx - 1].sectionKey !== item.sectionKey;
+          const active = isActive(item);
+          const showSection = idx === 0 || sectionOf(nav[idx - 1]) !== sectionOf(item);
+          const count = item.badge ? badges[item.badge] : 0;
           return (
-            <Box key={item.path} sx={{ marginBottom: 0.25 }}>
+            <Box key={item.path} sx={{ mb: 0.25 }}>
               {showSection && (
-                <Typography variant="caption" sx={{ px: 1.5, pt: 1.5, pb: 0.5, color: 'text.muted', fontWeight: 600, fontSize: '0.6rem', letterSpacing: '0.1em', textTransform: 'uppercase', display: 'block' }}>
-                  {t(item.sectionKey)}
+                <Typography sx={{ px: 1.5, pt: idx === 0 ? 0.75 : 1.75, pb: 0.6, color: '#8ea0b3', fontWeight: 700, fontSize: '0.66rem', letterSpacing: '0.1em', textTransform: 'uppercase', display: 'block' }}>
+                  {sectionOf(item)}
                 </Typography>
               )}
-              <ListItem disablePadding sx={{ borderRadius: 2 }}>
+              <ListItem disablePadding>
                 <ListItemButton
-                  onClick={() => navigateTo(item.path)}
+                  onClick={() => { navigateTo(item.path); if (isMobile) setOpen(false); }}
                   selected={active}
                   sx={{
-                    borderRadius: 2, py: 0.7, px: 1.5,
-                    transition: 'all 0.15s ease',
+                    borderRadius: '10px', py: 0.85, px: 1.5,
+                    transition: 'background 0.15s ease',
+                    '&:hover': { bgcolor: '#f2f7fd' },
                     ...(active && {
-                      bgcolor: 'rgba(15,23,42,0.08)',
-                      '& .MuiListItemIcon-root': { color: 'primary.main' },
-                      '& .MuiListItemText-primary': { fontWeight: 600, color: 'primary.main' },
+                      background: 'linear-gradient(90deg, #e6f1fd 0%, #f3f8fe 100%) !important',
+                      boxShadow: `inset 3px 0 0 ${tokens.primary}`,
+                      '& .MuiListItemIcon-root': { color: tokens.primary },
+                      '& .MuiListItemText-primary': { fontWeight: 700, color: tokens.primaryDark },
                     }),
-                    '&:hover': { bgcolor: 'rgba(15,23,42,0.04)' },
                   }}
                 >
-                  <ListItemIcon sx={{ minWidth: 38, color: active ? 'primary.main' : 'text.secondary' }}>
+                  <ListItemIcon sx={{ minWidth: 36, color: active ? tokens.primary : '#7d90a5' }}>
                     <Icon fontSize="small" />
                   </ListItemIcon>
-                  <ListItemText primary={t(item.labelKey)} primaryTypographyProps={{ fontSize: '0.82rem' }} />
+                  <ListItemText primary={labelOf(item)} primaryTypographyProps={{ fontSize: '0.9rem', fontWeight: 600, color: '#2b435c' }} />
+                  {count > 0 && (
+                    <Box component="span" sx={{ minWidth: 22, height: 20, px: 0.75, borderRadius: 999, bgcolor: item.badge === 'requests' ? tokens.accent : tokens.primary, color: '#fff', fontSize: '0.7rem', fontWeight: 800, display: 'grid', placeItems: 'center' }}>
+                      {count > 99 ? '99+' : count}
+                    </Box>
+                  )}
                 </ListItemButton>
               </ListItem>
             </Box>
           );
         })}
       </List>
-      <Divider />
-      <Box sx={{ px: 2, py: 2 }}>
-        <Typography variant="caption" color="text.muted" sx={{ fontSize: '0.6rem', letterSpacing: '0.05em' }}>
-          {PRODUCT_NAME} · {t('app.tagline')}
+      <Box sx={{ px: 2.25, py: 1.75, borderTop: `1px solid ${tokens.line}` }}>
+        <Typography sx={{ fontSize: '0.72rem', color: '#8ea0b3', fontWeight: 600 }}>
+          {PRODUCT_NAME} · {isPlatform ? `Platform ${platformRole}` : t('app.tagline')}
         </Typography>
       </Box>
     </Box>
@@ -259,12 +294,12 @@ const drawerContent = (
           transition: 'all 0.2s',
         }}
       >
-        <Toolbar sx={{ px: { xs: 2, sm: 3 }, minHeight: '64px !important' }}>
+        <Toolbar sx={{ px: { xs: 2, sm: 3 }, minHeight: '58px !important' }}>
           <IconButton color="inherit" edge="start" onClick={() => setOpen(!open)} sx={{ mr: 1.5 }}>
             <MenuIcon fontSize="small" />
           </IconButton>
-          <Typography variant="h6" sx={{ flexGrow: 1, fontWeight: 600, fontSize: '0.9375rem', display: { xs: 'none', sm: 'block' }, color: 'text.primary' }}>
-            {t('app.title')}
+          <Typography sx={{ flexGrow: 1, fontFamily: 'Manrope, sans-serif', fontWeight: 800, fontSize: '1rem', display: { xs: 'none', sm: 'block' }, color: 'text.primary' }}>
+            {isPlatform ? `${PRODUCT_NAME} platform` : t('app.title')}
           </Typography>
 
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
@@ -288,10 +323,10 @@ const drawerContent = (
                 <Typography variant="body2" fontWeight={600} lineHeight={1.2} color="text.primary">
                   {user?.name || user?.email?.split('@')[0] || 'User'}
                 </Typography>
-                <Chip label={user?.role || 'User'} size="small" sx={{ height: 18, fontSize: '0.625rem', fontWeight: 600, bgcolor: 'grey.100', color: 'text.secondary' }} />
+                <Chip label={isPlatform ? `Platform ${platformRole}` : user?.role || 'User'} size="small" sx={{ height: 18, fontSize: '0.66rem', fontWeight: 700, bgcolor: tokens.primaryLight, color: tokens.primaryDark }} />
               </Box>
               <IconButton onClick={(e) => setAnchorEl(e.currentTarget)} sx={{ p: 0 }}>
-                <Avatar sx={{ width: 36, height: 36, background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)', fontSize: '0.8rem', fontWeight: 700 }}>
+                <Avatar sx={{ width: 36, height: 36, background: tokens.primaryGradient, fontSize: '0.85rem', fontWeight: 800 }}>
                   {(user?.name || user?.email || 'A').charAt(0).toUpperCase()}
                 </Avatar>
               </IconButton>
@@ -301,7 +336,7 @@ const drawerContent = (
               <Box sx={{ px: 2, py: 1.5 }}>
                 <Typography variant="body2" fontWeight={700}>{user?.name || 'User'}</Typography>
                 <Typography variant="caption" color="text.secondary">{user?.email}</Typography>
-                <Chip label={user?.role} size="small" color="primary" sx={{ mt: 0.5, height: 20, fontSize: '0.65rem' }} />
+                <Chip label={isPlatform ? `Platform ${platformRole}` : user?.role} size="small" color="primary" sx={{ mt: 0.5, height: 20, fontSize: '0.68rem' }} />
               </Box>
               <Divider />
               <MenuItem onClick={handleLogout}>
@@ -333,20 +368,19 @@ const drawerContent = (
           minWidth: location.pathname.startsWith('/part-orders') ? 0 : undefined,
           p: { xs: 2, sm: 3 },
           width: { sm: open ? `calc(100% - ${drawerWidth}px)` : '100%' },
-          mt: isInventory ? 0 : 8,
-          bgcolor: 'background.default',
+          mt: isInventory ? 0 : '58px',
           minHeight: '100vh',
         }}
       >
         <Box
           className="fade-in-up"
-          sx={{ maxWidth: isInventory ? 'none' : 1040, margin: '0 auto', width: '100%' }}
+          sx={{ maxWidth: isInventory ? 'none' : 1180, margin: '0 auto', width: '100%' }}
         >
           {tenant?.access === 'read_only' && (
             <Alert
               severity="warning"
               sx={{ mb: 2 }}
-              action={user?.role === 'Admin' ? <Button color="inherit" size="small" onClick={() => navigate('/account')}>View plan</Button> : undefined}
+              action={can('billing.view') ? <Button color="inherit" size="small" onClick={() => navigate('/account')}>View plan</Button> : undefined}
             >
               Your {tenant.status === 'trialing' ? 'free trial' : 'subscription'} has ended. You can still view and print records; renew to make changes.
             </Alert>
@@ -355,7 +389,7 @@ const drawerContent = (
             <Alert
               severity="info"
               sx={{ mb: 2 }}
-              action={user?.role === 'Admin' ? <Button color="inherit" size="small" onClick={() => navigate('/account')}>View plan</Button> : undefined}
+              action={can('billing.view') ? <Button color="inherit" size="small" onClick={() => navigate('/account')}>View plan</Button> : undefined}
             >
               {trialDays <= 0 ? 'Your free trial ends today.' : `${trialDays} day${trialDays === 1 ? '' : 's'} left in your free trial.`}
             </Alert>

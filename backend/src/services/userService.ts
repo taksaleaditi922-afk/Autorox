@@ -9,6 +9,8 @@ import Advisor from '../models/Advisor.js';
 import ApiError from '../utils/ApiError.js';
 import { runUnscoped } from '../tenancy/context.js';
 import { assertWithinLimit } from './tenantService.js';
+import Tenant from '../models/Tenant.js';
+import { PERMISSION_MODULES, WORKSHOP_ROLES, DEFAULT_ROLE_PERMISSIONS, normalisePermissions, roleMatrixFor } from '../config/permissions.js';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -98,17 +100,78 @@ export const updateUser = async (routeParams: any, payload: any, actor: any): Pr
   return { success: true, data: user.toSafeJSON() };
 };
 
-// POST /api/users/:id/reset-password
+// POST /api/users/:id/reset-password  { password, temporary = true }
+// A temporary password must be replaced by the user at their next sign-in.
 export const resetPassword = async (routeParams: any, payload: any): Promise<any> => {
   if (!mongoose.isValidObjectId(routeParams.id)) throw new ApiError(400, 'Invalid user id');
   const password = String(payload?.password || '');
   if (password.length < 8) throw new ApiError(400, 'Password must be at least 8 characters');
   const user = await User.findById(routeParams.id);
   if (!user) throw new ApiError(404, 'User not found');
+  const temporary = payload?.temporary !== false;
   user.password = password;
+  user.mustChangePassword = temporary;
+  user.passwordResetRequestedAt = null;
   user.tokenVersion = Number(user.tokenVersion || 0) + 1;
   await user.save();
-  return { success: true, message: 'Password reset. The user must sign in again.' };
+  return {
+    success: true,
+    data: user.toSafeJSON(),
+    message: temporary
+      ? 'Password reset. Give the user this temporary password; they will choose their own when they sign in.'
+      : 'Password reset. The user must sign in again.',
+  };
 };
 
-export default { listUsers, createUser, updateUser, resetPassword };
+// POST /api/users/:id/sign-out — end every session of a team member.
+export const signOutEverywhere = async (routeParams: any): Promise<any> => {
+  if (!mongoose.isValidObjectId(routeParams.id)) throw new ApiError(400, 'Invalid user id');
+  const user = await User.findById(routeParams.id);
+  if (!user) throw new ApiError(404, 'User not found');
+  user.tokenVersion = Number(user.tokenVersion || 0) + 1;
+  await user.save({ validateBeforeSave: false });
+  return { success: true, message: 'Signed out on every device.' };
+};
+
+// GET /api/users/permissions
+export const getRolePermissions = async (tenantId: string): Promise<any> => {
+  const tenant = await runUnscoped(() => Tenant.findById(tenantId));
+  if (!tenant) throw new ApiError(404, 'Workshop not found');
+  return {
+    success: true,
+    data: {
+      modules: PERMISSION_MODULES,
+      roles: WORKSHOP_ROLES.map((role) => ({ role, locked: role === 'Admin' })),
+      matrix: roleMatrixFor(tenant),
+      defaults: DEFAULT_ROLE_PERMISSIONS,
+    },
+  };
+};
+
+// PUT /api/users/permissions  { matrix: { 'Service Advisor': ['jobcards.view', ...] } } or { role, permissions }
+export const updateRolePermissions = async (tenantId: string, payload: any): Promise<any> => {
+  const incoming: Record<string, unknown> = payload?.matrix && typeof payload.matrix === 'object'
+    ? payload.matrix
+    : payload?.role ? { [payload.role]: payload.permissions } : {};
+  const roles = Object.keys(incoming);
+  if (!roles.length) throw new ApiError(400, 'Nothing to update');
+  for (const role of roles) {
+    if (!WORKSHOP_ROLES.includes(role)) throw new ApiError(400, `Unknown role: ${role}`);
+    if (role === 'Admin') throw new ApiError(400, 'Admin always has every permission.');
+  }
+  return runUnscoped(async () => {
+    const tenant: any = await Tenant.findById(tenantId);
+    if (!tenant) throw new ApiError(404, 'Workshop not found');
+    const saved = { ...(tenant.rolePermissions || {}) };
+    for (const role of roles) {
+      saved[role] = payload?.reset === true ? undefined : normalisePermissions(incoming[role]);
+      if (saved[role] === undefined) delete saved[role];
+    }
+    tenant.rolePermissions = saved;
+    tenant.markModified('rolePermissions');
+    await tenant.save();
+    return { success: true, data: { matrix: roleMatrixFor(tenant) }, message: 'Permissions saved' };
+  });
+};
+
+export default { listUsers, createUser, updateUser, resetPassword, signOutEverywhere, getRolePermissions, updateRolePermissions };

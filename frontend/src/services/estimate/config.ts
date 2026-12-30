@@ -120,7 +120,7 @@ export const INSPECTION_STATUS_META: Record<
 > = {
   good: { label: 'Good', shortLabel: 'OK', icon: '✓', color: 'success', hex: '#10b981' },
   attention: { label: 'Attention', shortLabel: 'ATT', icon: '⚠', color: 'warning', hex: '#f59e0b' },
-  critical: { label: 'Critical', shortLabel: 'CRIT', icon: '🔴', color: 'error', hex: '#ef4444' },
+  critical: { label: 'Critical', shortLabel: 'CRIT', icon: '●', color: 'error', hex: '#ef4444' },
   na: { label: 'N/A', shortLabel: 'N/A', icon: '—', color: 'default', hex: '#94a3b8' },
 };
 

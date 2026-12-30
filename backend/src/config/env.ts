@@ -52,6 +52,15 @@ const env = {
     cacheTtlSeconds: parseInt(process.env.VEHICLE_REGISTRY_CACHE_TTL_SECONDS, 10) || 86400,
   },
 
+  /** Outgoing email (password reset links) via the host's sendmail; off unless MAIL_FROM is set. */
+  mail: {
+    from: process.env.MAIL_FROM || '',
+    fromName: process.env.MAIL_FROM_NAME || process.env.PRODUCT_NAME || 'AutoGarage',
+    sendmailPath: process.env.SENDMAIL_PATH || '/usr/sbin/sendmail',
+  },
+  /** Web app address used in emailed links (reset password). */
+  appUrl: (process.env.APP_URL || process.env.PUBLIC_APP_URL || process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/+$/, ''),
+
   /** Base URL customers open; used to build the public service-list approval link. */
   publicUrl: process.env.PUBLIC_APP_URL || process.env.CLIENT_URL || 'http://localhost:5173',
   // Fallbacks only: each workshop's own name, phone and logo come from its Settings.

@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import tenantScoped from '../tenancy/plugin.js';
+import { PLATFORM_ROLE_IDS, platformRoleOf } from '../config/permissions.js';
 
 export const ROLES = ['Admin', 'Service Manager', 'Service Advisor', 'Viewer'];
 
@@ -16,6 +17,15 @@ const userSchema = new mongoose.Schema(
     isActive: { type: Boolean, default: true },
     /** Platform operator: can open the console that manages every workshop. */
     isPlatformAdmin: { type: Boolean, default: false },
+    /** Platform staff role (owner, admin, support, viewer); only for platform admins. */
+    platformRole: { type: String, enum: [...PLATFORM_ROLE_IDS, null], default: null },
+    /** Set when an admin gives a temporary password: the user must choose a new one. */
+    mustChangePassword: { type: Boolean, default: false },
+    /** Self-service reset link (only the SHA-256 of the token is stored). */
+    passwordResetTokenHash: { type: String, default: null, select: false },
+    passwordResetExpires: { type: Date, default: null, select: false },
+    /** The user asked for a reset; shown to their workshop admin and platform staff. */
+    passwordResetRequestedAt: { type: Date, default: null },
     lastLogin: { type: Date, default: null },
     /** Bumped on password change; tokens issued before it stop working. */
     tokenVersion: { type: Number, default: 0 },
@@ -46,6 +56,9 @@ userSchema.methods.toSafeJSON = function () {
     tenantId: this.tenantId,
     isActive: this.isActive,
     isPlatformAdmin: this.isPlatformAdmin === true,
+    platformRole: platformRoleOf(this),
+    mustChangePassword: this.mustChangePassword === true,
+    passwordResetRequestedAt: this.passwordResetRequestedAt || null,
     lastLogin: this.lastLogin,
   };
 };
@@ -53,6 +66,7 @@ userSchema.methods.toSafeJSON = function () {
 // Workshop-owned. Login and token checks look users up with runUnscoped().
 userSchema.plugin(tenantScoped);
 // Usernames are optional; when set they are unique inside the workshop.
+userSchema.index({ passwordResetTokenHash: 1 }, { sparse: true });
 userSchema.index(
   { tenantId: 1, username: 1 },
   { unique: true, partialFilterExpression: { username: { $type: 'string' } } }

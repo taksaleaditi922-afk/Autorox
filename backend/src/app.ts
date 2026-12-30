@@ -28,6 +28,10 @@ import publicRoutes from './routes/publicRoutes.js';
 import userRoutes from './routes/userRoutes.js';
 import accountRoutes from './routes/accountRoutes.js';
 import platformRoutes from './routes/platformRoutes.js';
+import bookingRoutes from './routes/bookingRoutes.js';
+import auditRoutes from './routes/auditRoutes.js';
+import integrationRoutes from './routes/integrationRoutes.js';
+import { auditTrail } from './services/auditService.js';
 
 const app = express();
 
@@ -63,6 +67,9 @@ app.get('/api/health', (req, res) =>
   res.json({ success: true, message: `${env.saas.productName} API is running`, uptime: process.uptime() })
 );
 
+// Governance: every change request (and refused request) lands in the audit log.
+app.use(auditTrail);
+
 // API routes
 app.use('/api/auth', authRoutes);
 app.use('/api/account', accountRoutes);
@@ -81,6 +88,9 @@ app.use('/api/products', productsRoutes);
 app.use('/api/inventory', inventoryRoutes);
 app.use('/api/stock-transactions', stockRoutes);
 app.use('/api/part-orders', partOrderRoutes);
+app.use('/api/bookings', bookingRoutes);
+app.use('/api/audit', auditRoutes);
+app.use('/api/integrations', integrationRoutes);
 
 // Customer-facing, token authenticated (no login). Mounted last so a public
 // path can never shadow an authenticated API route.

@@ -1,0 +1,164 @@
+openapi: 3.1.0
+info:
+  title: GarageBabu booking feed
+  version: "1"
+  description: |
+    One read-only endpoint that a booking app adds so GarageBabu can pull its bookings.
+    GarageBabu calls it every 30 minutes, and when staff press "Sync now".
+    The path is up to you; `/garagebabu/bookings` is only an example.
+servers:
+  - url: https://your-app.example.com
+security:
+  - feedKey: []
+paths:
+  /garagebabu/bookings:
+    get:
+      summary: Bookings created or changed at or after `since`, oldest change first
+      parameters:
+        - name: since
+          in: query
+          required: false
+          description: |
+            ISO 8601 date-time (e.g. `2026-12-01T00:00:00+05:30`) or Unix seconds.
+            Return bookings whose `modifiedAt` is at or after this time.
+            GarageBabu leaves it out on the very first pull, meaning "everything".
+          schema: { type: string }
+        - name: page
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: per_page
+          in: query
+          required: false
+          description: GarageBabu asks for 100. You may return fewer per page.
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        "200":
+          description: One page of bookings
+          headers:
+            Cache-Control:
+              description: Send `no-store`. The response contains customer details.
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Feed" }
+        "400":
+          description: "`since` could not be read"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401":
+          description: Key missing or wrong
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+components:
+  securitySchemes:
+    feedKey:
+      type: http
+      scheme: bearer
+      description: A long random key you create and paste into GarageBabu. Sent as `Authorization Bearer <key>`.
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: string, examples: [bad_key] }
+        message: { type: string }
+    Feed:
+      type: object
+      required: [version, page, totalPages, bookings]
+      properties:
+        version: { type: integer, const: 1 }
+        page: { type: integer }
+        perPage: { type: integer }
+        total: { type: integer, description: Bookings matching `since`, across all pages }
+        totalPages: { type: integer, description: Pages matching `since`. 0 or 1 when there is nothing new }
+        nextSince:
+          type: [string, "null"]
+          description: |
+            Optional. The `modifiedAt` of the last booking on this page.
+            If you leave it out, GarageBabu uses the largest `modifiedAt` it read.
+        bookings:
+          type: array
+          items: { $ref: "#/components/schemas/Booking" }
+    Booking:
+      type: object
+      required: [id, status, modifiedAt, customer]
+      properties:
+        id: { type: string, description: Your booking id. Never changes, never reused. }
+        number: { type: string, description: The reference customers and staff see. Defaults to id. }
+        status:
+          type: string
+          description: |
+            `new`, `confirmed`, `completed` or `cancelled`. Other values are kept as they are.
+            `cancelled`, `refunded`, `failed` and `rejected` close the ticket in GarageBabu.
+          examples: [confirmed]
+        createdAt: { type: string, format: date-time }
+        modifiedAt:
+          type: string
+          format: date-time
+          description: When the booking last changed, with a timezone offset. Must change whenever anything in the booking changes.
+        url: { type: string, format: uri, description: Link to the booking in your app's admin }
+        booking:
+          type: object
+          description: The appointment
+          properties:
+            dateTime: { type: [string, "null"], format: date-time, description: Appointment start, with offset }
+            mode: { type: string, description: "e.g. pickup, walk-in, doorstep" }
+        customer:
+          type: object
+          description: At least `name` or `phone`.
+          properties:
+            name: { type: string }
+            phone: { type: string }
+            email: { type: string }
+            address: { type: string }
+            city: { type: string }
+            state: { type: string }
+            pincode: { type: string }
+        location:
+          type: object
+          description: Where to pick up or service the car, if different from the customer address
+          properties:
+            address: { type: string }
+            details: { type: string, description: Flat number, landmark }
+            lat: { type: [number, "null"] }
+            lng: { type: [number, "null"] }
+        vehicle:
+          type: object
+          properties:
+            registrationNumber: { type: string, examples: [MH01AB1234] }
+            make: { type: string, examples: [Maruti Suzuki] }
+            model: { type: string, examples: [Swift] }
+            fuelType: { type: string, examples: [Petrol] }
+            year: { type: [integer, "null"] }
+            label: { type: string, description: "Free text if you don't split make and model" }
+        items:
+          type: array
+          description: Services booked
+          items:
+            type: object
+            required: [name]
+            properties:
+              name: { type: string, examples: [General service] }
+              category: { type: string }
+              kind: { type: string, enum: [service, membership, other], default: service }
+              sku: { type: string }
+              qty: { type: number, default: 1 }
+              total: { type: number, description: Line total after discounts }
+        totals:
+          type: object
+          properties:
+            subtotal: { type: number }
+            discount: { type: number }
+            tax: { type: number }
+            total: { type: number }
+            currency: { type: string, default: INR }
+        payment:
+          type: object
+          properties:
+            method: { type: string, examples: [cod, upi, card] }
+            title: { type: string }
+            paid: { type: boolean }
+            transactionId: { type: string }
+        note: { type: string, description: The customer's note }

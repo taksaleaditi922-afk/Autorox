@@ -12,12 +12,14 @@ import {
   assignAdvisor,
 } from '../controllers/customerController.js';
 import { protect } from '../middleware/auth.js';
+import { guardModule } from '../middleware/permissions.js';
 import validate from '../middleware/validate.js';
 
 const router = express.Router();
 const { body, param } = expressValidator;
 
 router.use(protect);
+router.use(guardModule('customers'));
 
 router.get('/', getCustomers);
 router.post(

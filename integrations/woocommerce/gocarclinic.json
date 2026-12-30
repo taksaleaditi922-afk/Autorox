@@ -1,0 +1,27 @@
+{
+  "type": "woocommerce",
+  "name": "GoCarClinic",
+  "storeUrl": "https://gocarclinic.com",
+  "statuses": ["processing", "on-hold", "completed", "cancelled", "refunded", "failed"],
+  "timezone": "Asia/Kolkata",
+  "fields": {
+    "booking.dateTime": { "first": ["meta:billing_date_time", "meta:_billing_date_time"] },
+    "booking.mode": { "first": ["meta:billing_mode", "meta:_billing_mode"] },
+    "vehicle.registrationNumber": "meta:_gcc_vehicle_reg",
+    "location.address": "meta:_wcfmmp_user_location",
+    "location.lat": "meta:_wcfmmp_user_location_lat",
+    "location.lng": "meta:_wcfmmp_user_location_lng",
+    "location.details": "meta:_gcc_service_address_details"
+  },
+  "itemName": {
+    "separator": [" \u2013 ", " \u2014 "],
+    "parts": ["service", "vehicle.make", "vehicle.fuelType", "vehicle.model"]
+  },
+  "membership": {
+    "nameContains": "Membership",
+    "productIds": [332600, 332605, 332607]
+  },
+  "skip": {
+    "membershipOnlyWithoutDate": true
+  }
+}

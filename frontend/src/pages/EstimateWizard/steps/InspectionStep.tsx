@@ -59,6 +59,7 @@ import { lineItemFromService, withInspectionLink } from '../../../utils/lineItem
 import type { CatalogService, InspectionCategory, InspectionItem, InspectionStatus } from '../../../services/estimate/types';
 import MediaUploader from '../../../components/estimate/MediaUploader';
 import InspectionStatusSelector from '../../../components/estimate/InspectionStatusSelector';
+import InspectionStatusIcon from '../../../components/estimate/InspectionStatusIcon';
 import ServiceLinkModal, { type InspectionTarget } from '../../../components/estimate/ServiceLinkModal';
 import { EmptyState, SectionCard, StatusChip } from '../../../components/estimate/primitives';
 
@@ -176,8 +177,8 @@ export default function InspectionStep() {
                     gap: 1,
                   }}
                 >
-                  <Box component="span" aria-hidden="true" sx={{ color: meta.hex, fontWeight: 800 }}>
-                    {meta.icon}
+                  <Box component="span" aria-hidden="true" sx={{ color: meta.hex, fontSize: '1.25rem', lineHeight: 1, display: 'inline-flex' }}>
+                    <InspectionStatusIcon status={status} />
                   </Box>
                   <Box>
                     <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.1 }}>

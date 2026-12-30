@@ -11,6 +11,9 @@ import PendingActionsIcon from '@mui/icons-material/PendingActions';
 import AssignmentIcon from '@mui/icons-material/Assignment';
 import ScheduleIcon from '@mui/icons-material/Schedule';
 import TrendingUpIcon from '@mui/icons-material/TrendingUp';
+import DonutLargeRoundedIcon from '@mui/icons-material/DonutLargeRounded';
+import BarChartRoundedIcon from '@mui/icons-material/BarChartRounded';
+import TaskAltRoundedIcon from '@mui/icons-material/TaskAltRounded';
 import api from '../../services/api';
 import Loader from '../../components/Loader';
 import KpiCard from '../../components/Dashboard/KpiCard';
@@ -78,7 +81,7 @@ export default function Dashboard() {
 
       <Grid container spacing={2.5} mb={3}>
         <Grid item xs={12} sm={6} md={3}>
-          <KpiCard label={t('dashboard.totalActive')} value={data.kpis.totalActive} icon={<AssignmentIcon fontSize="small" />} color="#0f172a" gradient="linear-gradient(135deg, #0f172a 0%, #334155 100%)" />
+          <KpiCard label={t('dashboard.totalActive')} value={data.kpis.totalActive} icon={<AssignmentIcon fontSize="small" />} color="#075ca6" gradient="linear-gradient(135deg, #0870bd 0%, #07518e 100%)" />
         </Grid>
         <Grid item xs={12} sm={6} md={3}>
           <KpiCard label={t('dashboard.pendingApprovals')} value={data.kpis.pendingApprovals} icon={<PendingActionsIcon fontSize="small" />} color="#f59e0b" gradient="linear-gradient(135deg, #f59e0b 0%, #d97706 100%)" />
@@ -97,7 +100,7 @@ export default function Dashboard() {
             <CardContent>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
                 <Box sx={{ width: 28, height: 28, borderRadius: 1.5, bgcolor: 'primary.main', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <span style={{ fontSize: 14 }}>📊</span>
+                  <DonutLargeRoundedIcon sx={{ fontSize: 16, color: 'primary.contrastText' }} />
                 </Box>
                 <Typography variant="subtitle1" fontWeight={700}>{t('dashboard.statusDistribution')}</Typography>
               </Box>
@@ -132,7 +135,7 @@ export default function Dashboard() {
                     <XAxis dataKey="date" tick={{ fontSize: 12 }} stroke="#94a3b8" />
                     <YAxis allowDecimals={false} tick={{ fontSize: 12 }} stroke="#94a3b8" />
                     <RechartsTooltip />
-                    <Line type="monotone" dataKey="count" stroke="#0f172a" strokeWidth={2.5} dot={false} activeDot={{ r: 5 }} />
+                    <Line type="monotone" dataKey="count" stroke="#075ca6" strokeWidth={2.5} dot={false} activeDot={{ r: 5 }} />
                   </LineChart>
                 </ResponsiveContainer>
               </Box>
@@ -145,7 +148,7 @@ export default function Dashboard() {
             <CardContent>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
                 <Box sx={{ width: 28, height: 28, borderRadius: 1.5, bgcolor: 'secondary.light', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <span style={{ fontSize: 14 }}>📈</span>
+                  <BarChartRoundedIcon sx={{ fontSize: 16, color: 'secondary.dark' }} />
                 </Box>
                 <Typography variant="subtitle1" fontWeight={700}>{t('dashboard.serviceTypeDistribution')}</Typography>
               </Box>
@@ -169,7 +172,7 @@ export default function Dashboard() {
             <CardContent>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
                 <Box sx={{ width: 28, height: 28, borderRadius: 1.5, bgcolor: 'success.main', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <span style={{ fontSize: 14 }}>✅</span>
+                  <TaskAltRoundedIcon sx={{ fontSize: 16, color: 'success.contrastText' }} />
                 </Box>
                 <Typography variant="subtitle1" fontWeight={700}>{t('dashboard.statusSummary')}</Typography>
               </Box>

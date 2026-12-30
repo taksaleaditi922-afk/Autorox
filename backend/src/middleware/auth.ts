@@ -75,6 +75,11 @@ export const protect = asyncHandler(async (req, res, next) => {
 
   const { user, tenant } = await loadAccount(decoded);
 
+  // A temporary password from an admin must be replaced before anything else.
+  if (user.mustChangePassword && !String(req.originalUrl || '').startsWith('/api/auth/')) {
+    throw codedError(403, 'Set a new password to continue.', 'PASSWORD_CHANGE_REQUIRED');
+  }
+
   // Subscription gate. Platform operators keep access so they can fix accounts.
   const access = accessLevel(tenant);
   req.access = access;

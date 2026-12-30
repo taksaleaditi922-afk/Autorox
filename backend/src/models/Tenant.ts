@@ -22,6 +22,8 @@ const tenantSchema = new mongoose.Schema(
     /** Internal notes from the platform operator; never shown to the workshop. */
     notes: { type: String, trim: true, default: '' },
     suspendedReason: { type: String, trim: true, default: '' },
+    /** Per-role permission overrides set by the workshop Admin (role -> permission keys). */
+    rolePermissions: { type: mongoose.Schema.Types.Mixed, default: () => ({}) },
   },
   { timestamps: true }
 );

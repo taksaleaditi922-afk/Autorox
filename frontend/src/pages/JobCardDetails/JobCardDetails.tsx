@@ -12,6 +12,10 @@ import SaveIcon from '@mui/icons-material/Save';import CancelIcon from '@mui/ico
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import HistoryIcon from '@mui/icons-material/History';
+import DirectionsCarFilledOutlinedIcon from '@mui/icons-material/DirectionsCarFilledOutlined';
+import PersonOutlineRoundedIcon from '@mui/icons-material/PersonOutlineRounded';
+import BuildOutlinedIcon from '@mui/icons-material/BuildOutlined';
+import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
 import { fetchJobCard, updateJobStatus, updateJobCard } from '../../redux/jobSlice';
 import type { RootState, AppDispatch } from '../../store/store';
 import { showToast } from '../../redux/uiSlice';
@@ -202,6 +206,18 @@ export default function JobCardDetails() {
           <Typography variant="h5" fontWeight={800}>{jc.jobCardNumber}</Typography>
           <StatusBadge status={jc.status} />
           <PriorityBadge priority={jc.service?.priority} />
+          {(jc as any).booking?.bookingId && (
+            <Tooltip title="Open the online booking this job card came from">
+              <Chip
+                size="small"
+                color="primary"
+                variant="outlined"
+                clickable
+                onClick={() => navigate(`/bookings/${(jc as any).booking.bookingId}`)}
+                label={`From ${(jc as any).booking.sourceName || ((jc as any).booking.source === 'gocarclinic' ? 'GoCarClinic' : (jc as any).booking.source)} #${(jc as any).booking.externalNumber}`}
+              />
+            </Tooltip>
+          )}
         </Box>
         <Box sx={{ flexGrow: 1 }} />
         {editing ? (
@@ -222,7 +238,7 @@ export default function JobCardDetails() {
         <Grid item xs={12} md={8}>
           <Card>
             <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
-              <SectionHeader id="vehicle" title="Vehicle Information" icon={<span style={{ fontSize: 20 }}>🚗</span>} color="primary" />
+              <SectionHeader id="vehicle" title="Vehicle Information" icon={<DirectionsCarFilledOutlinedIcon color="primary" />} color="primary" />
               {expandedSections.vehicle && (
                 <Box sx={{ px: 2, pb: 2 }}>
                   <Grid container spacing={2}>
@@ -238,7 +254,7 @@ export default function JobCardDetails() {
                 </Box>
               )}
               <Divider />
-              <SectionHeader id="customer" title="Customer Information" icon={<span style={{ fontSize: 20 }}>👤</span>} color="info" />
+              <SectionHeader id="customer" title="Customer Information" icon={<PersonOutlineRoundedIcon color="info" />} color="info" />
               {expandedSections.customer && (
                 <Box sx={{ px: 2, pb: 2 }}>
                   <Grid container spacing={2}>
@@ -251,7 +267,7 @@ export default function JobCardDetails() {
                 </Box>
               )}
               <Divider />
-              <SectionHeader id="service" title="Service Details" icon={<span style={{ fontSize: 20 }}>🔧</span>} color="warning" />
+              <SectionHeader id="service" title="Service Details" icon={<BuildOutlinedIcon color="warning" />} color="warning" />
               {expandedSections.service && (
                 <Box sx={{ px: 2, pb: 2 }}>
                   <Grid container spacing={2}>
@@ -265,7 +281,7 @@ export default function JobCardDetails() {
                 </Box>
               )}
               <Divider />
-              <SectionHeader id="insurance" title="Insurance &amp; Corporate" icon={<span style={{ fontSize: 20 }}>🛡️</span>} color="error" />
+              <SectionHeader id="insurance" title="Insurance &amp; Corporate" icon={<ShieldOutlinedIcon color="error" />} color="error" />
               {expandedSections.insurance && (
                 <Box sx={{ px: 2, pb: 2 }}>
                   <Grid container spacing={2}>

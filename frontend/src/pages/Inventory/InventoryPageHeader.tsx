@@ -32,7 +32,7 @@ export default function InventoryPageHeader({
 
         {children}
 
-        <Avatar sx={{ width: 44, height: 44, background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)', fontSize: '0.9rem', fontWeight: 700 }}>
+        <Avatar sx={{ width: 44, height: 44, background: 'linear-gradient(135deg, #0870bd 0%, #07518e 100%)', fontSize: '0.9rem', fontWeight: 700 }}>
           {avatarLabel}
         </Avatar>
       </Box>

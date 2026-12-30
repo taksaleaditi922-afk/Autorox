@@ -380,6 +380,13 @@ const jobCardSchema = new mongoose.Schema(
       phone: { type: String, trim: true },
     },
     statusHistory: [statusHistorySchema],
+    /** The online booking (e.g. a GoCarClinic order) this job card was made from. */
+    booking: {
+      bookingId: { type: mongoose.Schema.Types.ObjectId, ref: 'Booking', default: null },
+      source: { type: String, trim: true, default: '' },
+      sourceName: { type: String, trim: true, default: '' },
+      externalNumber: { type: String, trim: true, default: '' },
+    },
     estimate: {
       estimateId: { type: mongoose.Schema.Types.ObjectId, ref: 'Estimate', default: null },
       status: { type: String, trim: true },

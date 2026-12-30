@@ -9,12 +9,14 @@ import {
   updateVehicle,
 } from '../controllers/vehicleController.js';
 import { protect } from '../middleware/auth.js';
+import { guardModule } from '../middleware/permissions.js';
 import validate from '../middleware/validate.js';
 
 const router = express.Router();
 const { body, param } = expressValidator;
 
 router.use(protect);
+router.use(guardModule('vehicles'));
 
 router.get('/', getVehicles);
 // Static segments before /:id — `/lookup/:regNo` must not be read as an id.

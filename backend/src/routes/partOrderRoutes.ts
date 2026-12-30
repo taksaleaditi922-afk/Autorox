@@ -3,7 +3,8 @@ import mongoose from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import PartOrder from '../models/PartOrder.js';
 import Product from '../models/Product.js';
-import { protect, authorize } from '../middleware/auth.js';
+import { protect } from '../middleware/auth.js';
+import { guardModule } from '../middleware/permissions.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import ApiError from '../utils/ApiError.js';
 import { addStock } from '../services/stockService.js';
@@ -11,6 +12,7 @@ import { parseInventoryCsv } from '../services/inventoryCsvService.js';
 import { createPurchaseInvoice, listOrderVendors, prepareBulkOrder } from '../services/bulkOrderService.js';
 const router = (express as any).Router();
 router.use(protect);
+router.use(guardModule('partOrders'));
 const escape = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const paging = (q) => ({ page: Math.max(1, Number.parseInt(q.page) || 1), limit: Math.max(1, Math.min(100, Number.parseInt(q.limit) || 10)) });
 const present = (order) => ({ ...order, id: String(order._id) });
@@ -50,7 +52,6 @@ router.get('/:id', asyncHandler(async (req, res) => {
   if (!order) throw new ApiError(404, 'Order not found');
   res.json({ data: present(order) });
 }));
-router.use(authorize('Admin', 'Service Manager'));
 export const saveBulkOrder = async (req, res) => {
   if (req.params.id) {
     if (!mongoose.isValidObjectId(req.params.id) || !Number.isInteger(req.body.version)) throw new ApiError(400, 'Invalid order or version. Refresh before editing.');

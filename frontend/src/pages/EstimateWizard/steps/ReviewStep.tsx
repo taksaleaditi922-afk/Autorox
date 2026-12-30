@@ -58,6 +58,7 @@ import { maxAllowedAdvance } from '../../../utils/estimateMath';
 import { lineItemTypeLabel, maskIdentityNumber, maskPhone, type StepValidationResult } from '../../../utils/estimateValidation';
 import type { AdvancePayment } from '../../../services/estimate/types';
 import EstimateTotals from '../../../components/estimate/EstimateTotals';
+import InspectionStatusIcon, { WarningMark } from '../../../components/estimate/InspectionStatusIcon';
 import { ConfirmDialog, SectionCard, StatusChip, SummaryGrid, SummaryRow } from '../../../components/estimate/primitives';
 import AdvancePaymentModal, { type AdvancePaymentValues } from '../../../components/jobCard/AdvancePaymentModal';
 
@@ -171,12 +172,12 @@ export default function ReviewStep({ validation, onGenerate, generating, generat
           <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
             {validation.summary.map((message, index) => (
               <li key={`${message}-${index}`}>
-                <Typography variant="body2">⚠ {message}</Typography>
+                <Typography variant="body2"><WarningMark />{message}</Typography>
               </li>
             ))}
             {Object.entries(validation.errors).map(([path, message]) => (
               <li key={path}>
-                <Typography variant="body2">⚠ {message}</Typography>
+                <Typography variant="body2"><WarningMark />{message}</Typography>
               </li>
             ))}
           </Box>
@@ -315,7 +316,7 @@ export default function ReviewStep({ validation, onGenerate, generating, generat
                     }}
                   >
                     <Typography variant="caption" color="text.secondary">
-                      <span aria-hidden="true">{INSPECTION_STATUS_META[status].icon}</span> {INSPECTION_STATUS_META[status].label}
+                      <InspectionStatusIcon status={status} /> {INSPECTION_STATUS_META[status].label}
                     </Typography>
                     <Typography variant="subtitle1" fontWeight={800}>
                       {summary[status]}

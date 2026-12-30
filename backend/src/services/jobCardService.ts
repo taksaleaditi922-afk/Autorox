@@ -281,7 +281,7 @@ export const getJobCardStats = async (): Promise<any> => {
 };
 
 // POST /api/jobcards
-export const createJobCard = async (payload: any, actor: any): Promise<any> => {
+export const createJobCard = async (payload: any, actor: any, extra: { booking?: any } = {}): Promise<any> => {
   const body = payload;
   const who = actor?.email || actor?.username || 'System';
 
@@ -290,14 +290,16 @@ export const createJobCard = async (payload: any, actor: any): Promise<any> => {
   const jobCardNumber = body.jobCardNumber || generateJobCardNumber();
   const isDraft = body.isDraft === true || body.submitMode === 'draft';
 
+  // A returning vehicle gets a new job card; only an unfinished one blocks it.
   const existing = await JobCard.findOne({
     'vehicle.registrationNumber': body?.vehicle?.registrationNumber?.toUpperCase(),
     isDraft: false,
-  });
+    status: { $nin: [JOB_STATUS.DELIVERED, JOB_STATUS.CANCELLED] },
+  }).select('jobCardNumber status');
   if (existing && !isDraft) {
     throw new ApiError(
       409,
-      `A job card already exists for registration ${body.vehicle.registrationNumber}. Please create a new one.`
+      `${String(body.vehicle.registrationNumber).toUpperCase()} already has an open job card (${existing.jobCardNumber}, ${existing.status}). Deliver or cancel it first.`
     );
   }
 
@@ -319,6 +321,7 @@ export const createJobCard = async (payload: any, actor: any): Promise<any> => {
     ...body,
     stockIssued: [],
     stockIssuedAt: null,
+    booking: extra.booking || undefined,
     services: lines,
     financials: { grandTotal: money.grandTotal, totalAdvancePaid: money.orderSummary.advanceDeducted, balanceDue: money.orderSummary.balanceDue },
     orderSummary: money.orderSummary,

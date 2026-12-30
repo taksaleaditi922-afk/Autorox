@@ -9,6 +9,7 @@
 import { ToggleButton, ToggleButtonGroup, Box, Typography } from '@mui/material';
 import { INSPECTION_STATUS_META, INSPECTION_STATUSES } from '../../services/estimate/config';
 import type { InspectionStatus } from '../../services/estimate/types';
+import InspectionStatusIcon from './InspectionStatusIcon';
 
 export interface InspectionStatusSelectorProps {
   value: InspectionStatus;
@@ -72,8 +73,8 @@ export default function InspectionStatusSelector({
                 },
               }}
             >
-              <Box component="span" aria-hidden="true" sx={{ fontSize: '0.8rem', lineHeight: 1 }}>
-                {meta.icon}
+              <Box component="span" aria-hidden="true" sx={{ fontSize: '1rem', lineHeight: 1, display: 'inline-flex' }}>
+                <InspectionStatusIcon status={status} />
               </Box>
               {meta.label}
             </ToggleButton>

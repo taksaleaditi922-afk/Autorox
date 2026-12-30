@@ -62,6 +62,11 @@ api.interceptors.response.use(
       window.dispatchEvent(new CustomEvent('auth:logout', { detail: { reason: error.response.data.error } }));
       return Promise.reject(error);
     }
+    // An admin gave this user a temporary password: show the change-password screen.
+    if (error.response?.status === 403 && error.response?.data?.code === 'PASSWORD_CHANGE_REQUIRED') {
+      window.dispatchEvent(new CustomEvent('auth:password-change'));
+      return Promise.reject(error);
+    }
     if (
       error.response?.status === 401 &&
       !originalRequest?._retry &&
@@ -69,6 +74,8 @@ api.interceptors.response.use(
       !originalRequest.url?.includes('/auth/login') &&
       !originalRequest.url?.includes('/auth/signup') &&
       !originalRequest.url?.includes('/auth/change-password') &&
+      !originalRequest.url?.includes('/auth/forgot-password') &&
+      !originalRequest.url?.includes('/auth/reset-password') &&
       !originalRequest.url?.includes('/auth/refresh-token')
     ) {
       originalRequest._retry = true;

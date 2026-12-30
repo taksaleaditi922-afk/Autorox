@@ -111,6 +111,11 @@ const authSlice = createSlice({
     setTenant(state, action) {
       state.tenant = action.payload;
     },
+    /** Fresh user (permissions, must-change flag) from /auth/me or a 403. */
+    setUser(state, action) {
+      state.user = action.payload;
+      if (action.payload) localStorage.setItem('user', JSON.stringify(action.payload));
+    },
   },
   extraReducers: (builder) => {
     builder
@@ -160,5 +165,5 @@ const authSlice = createSlice({
   },
 });
 
-export const { clearError, setUnauthenticated, setTenant } = authSlice.actions;
+export const { clearError, setUnauthenticated, setTenant, setUser } = authSlice.actions;
 export default authSlice.reducer;

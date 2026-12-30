@@ -5,6 +5,7 @@ import {
   RadioGroup, Stack, Switch, TextField, Typography,
 } from '@mui/material';
 import LocalOfferOutlinedIcon from '@mui/icons-material/LocalOfferOutlined';
+import ConfirmationNumberOutlinedIcon from '@mui/icons-material/ConfirmationNumberOutlined';
 import type { JobCardFormState } from '../../utils/jobCard';
 import { formatCurrency } from '../../utils/format';
 import PaymentProofUpload, { type UploadedProof } from './PaymentProofUpload';
@@ -37,7 +38,7 @@ export default function PaymentAndDiscountSection({ summary, grandTotal, setSumm
       <Grid item xs={12} md={5}>
         <Card sx={{ height: '100%' }}><CardContent>
           <Typography variant="h6" mb={1}>Discounts &amp; Loyalty</Typography>
-          <ActionRow label="🎟 Coupons" onClick={() => setPlaceholder('coupon')} />
+          <ActionRow label="Coupons" icon={<ConfirmationNumberOutlinedIcon color="action" />} onClick={() => setPlaceholder('coupon')} />
           <Divider />
           <ActionRow label="Additional Discount" icon={<LocalOfferOutlinedIcon color="action" />} onClick={() => setPlaceholder('discount')} />
           <Divider />

@@ -7,20 +7,23 @@ import {
   addProductStock,
   reduceProductStock,
 } from '../controllers/stockTransactionController.js';
-import { protect, authorize } from '../middleware/auth.js';
+import { protect } from '../middleware/auth.js';
+import { requirePermission } from '../middleware/permissions.js';
 import validate from '../middleware/validate.js';
 
 const router = express.Router();
 const { body, param } = expressValidator;
 
 router.use(protect);
+router.use(requirePermission('inventory.view'));
 
 router.get('/', getStockTransactions);
-router.post('/:productId/add', authorize('Admin', 'Service Manager', 'Service Advisor'), param('productId').isMongoId(), body('quantity').isFloat({ gt: 0 }), validate, addProductStock);
-router.post('/:productId/reduce', authorize('Admin', 'Service Manager', 'Service Advisor'), param('productId').isMongoId(), body('quantity').isFloat({ gt: 0 }), body('reason').isIn(['sale', 'damage', 'return', 'correction']), validate, reduceProductStock);
+router.post('/:productId/add', requirePermission('inventory.stock', 'inventory.edit'), param('productId').isMongoId(), body('quantity').isFloat({ gt: 0 }), validate, addProductStock);
+router.post('/:productId/reduce', requirePermission('inventory.stock', 'inventory.edit'), param('productId').isMongoId(), body('quantity').isFloat({ gt: 0 }), body('reason').isIn(['sale', 'damage', 'return', 'correction']), validate, reduceProductStock);
 router.get('/:productId', param('productId').isMongoId(), validate, getProductTransactions);
 router.post(
   '/',
+  requirePermission('inventory.stock', 'inventory.edit'),
   [
     body('productId').isMongoId().withMessage('Invalid product id'),
     body('transactionType').notEmpty().withMessage('Transaction type is required'),

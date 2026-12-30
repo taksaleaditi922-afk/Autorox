@@ -15,6 +15,7 @@ import {
 } from '../controllers/jobCardController.js';
 import { uploadDocument, getDocuments, getDocumentFile, deleteDocument, printJobCard } from '../controllers/documentController.js';
 import { protect } from '../middleware/auth.js';
+import { guardModule } from '../middleware/permissions.js';
 import validate from '../middleware/validate.js';
 import { upload } from '../middleware/upload.js';
 import { STATUS_VALUES } from '../models/JobCard.js';
@@ -23,6 +24,7 @@ const router = express.Router();
 const { body, param } = expressValidator;
 
 router.use(protect);
+router.use(guardModule('jobcards'));
 
 router.get('/', getJobCards);
 

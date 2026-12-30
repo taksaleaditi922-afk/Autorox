@@ -33,6 +33,7 @@ import {
   shareEstimate,
 } from '../controllers/estimateDraftController.js';
 import { protect } from '../middleware/auth.js';
+import { guardModule } from '../middleware/permissions.js';
 import { upload } from '../middleware/upload.js';
 import validate from '../middleware/validate.js';
 
@@ -40,6 +41,8 @@ const router = express.Router();
 const { param, body } = expressValidator;
 
 router.use(protect);
+// Catalogue and config are shared lookups used by job cards and counter sales too.
+router.use(guardModule('estimates', { openReads: [/^\/catalog\//, /^\/config\/?$/, /^\/inspection\/template\/?$/, /^\/next-number\/?$/] }));
 
 const idParam = param('id').isMongoId().withMessage('Invalid estimate id');
 

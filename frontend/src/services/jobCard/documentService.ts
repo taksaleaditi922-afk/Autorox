@@ -388,7 +388,7 @@ function sheet(jobCard: any, config: JobCardDocumentConfig, docType: string, doc
 const CONDITION_BADGE: Record<string, { cls: string; label: string }> = {
   Good: { cls: 'good', label: '✓ Good' },
   Average: { cls: 'attention', label: '⚠ Average' },
-  'Needs Attention': { cls: 'critical', label: '🔴 Needs Attention' },
+  'Needs Attention': { cls: 'critical', label: '● Needs Attention' },
   'Not Applicable': { cls: 'na', label: '— N/A' },
 };
 
@@ -473,7 +473,7 @@ function inspectionReport(jobCard: any, config: JobCardDocumentConfig, number: s
       <div class="grid">
         <div><div class="label">✓ Good</div><div class="value good">${counts.good}</div></div>
         <div><div class="label">⚠ Average</div><div class="value attention">${counts.average}</div></div>
-        <div><div class="label">🔴 Needs Attention</div><div class="value critical">${counts.attention}</div></div>
+        <div><div class="label">● Needs Attention</div><div class="value critical">${counts.attention}</div></div>
         <div><div class="label">— N/A</div><div class="value na">${counts.na}</div></div>
       </div>
     </div>

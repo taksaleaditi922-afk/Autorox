@@ -1,12 +1,18 @@
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Box, Card, CardContent, Typography, TextField, Button, Grid, Tabs, Tab, Divider,
 } from '@mui/material';
+import BusinessOutlinedIcon from '@mui/icons-material/BusinessOutlined';
+import TuneRoundedIcon from '@mui/icons-material/TuneRounded';
+import HubOutlinedIcon from '@mui/icons-material/HubOutlined';
 import api from '../../services/api';
 import Loader from '../../components/Loader';
 import { showToast } from '../../redux/uiSlice';
 import { useDispatch } from 'react-redux';
 import useT from '../../i18n/useT';
+import { usePermissions } from '../../utils/permissions';
+import Integrations from './Integrations';
 
 export default function Settings() {
   const dispatch = useDispatch();
@@ -15,7 +21,11 @@ export default function Settings() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [tab, setTab] = useState(0);
+  const [params, setParams] = useSearchParams();
+  const [tab, setTabState] = useState(params.get('tab') === 'integrations' ? 2 : 0);
+  const setTab = (value: number) => { setTabState(value); setParams(value === 2 ? { tab: 'integrations' } : {}, { replace: true }); };
+  const { can } = usePermissions();
+  const canEdit = can('settings.edit');
 
   useEffect(() => {
     api.get('/settings')
@@ -46,19 +56,22 @@ export default function Settings() {
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3, flexWrap: 'wrap', gap: 2 }}>
         <Box>
-          <Typography variant="h5" fontWeight={700}>{t('settings.title')}</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>{t('settings.subtitle')}</Typography>
+          <Typography variant="h4">{t('settings.title')}</Typography>
+          <Typography color="text.secondary" sx={{ mt: 0.25 }}>{t('settings.subtitle')}</Typography>
         </Box>
-        <Button variant="contained" onClick={save} disabled={saving}>
-          {saving ? t('action.saving') : t('action.saveChanges')}
-        </Button>
+        {tab !== 2 && canEdit && (
+          <Button variant="contained" onClick={save} disabled={saving}>
+            {saving ? t('action.saving') : t('action.saveChanges')}
+          </Button>
+        )}
       </Box>
 
       <Card>
         <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
           <Tabs value={tab} onChange={(e, v) => setTab(v)} sx={{ px: 2 }}>
-            <Tab icon={<span style={{ fontSize: 18 }}>🏢</span>} iconPosition="start" label={t('settings.tabCompany')} />
-            <Tab icon={<span style={{ fontSize: 18 }}>⚙️</span>} iconPosition="start" label={t('settings.tabSystem')} />
+            <Tab icon={<BusinessOutlinedIcon fontSize="small" />} iconPosition="start" label={t('settings.tabCompany')} />
+            <Tab icon={<TuneRoundedIcon fontSize="small" />} iconPosition="start" label={t('settings.tabSystem')} />
+            <Tab icon={<HubOutlinedIcon fontSize="small" />} iconPosition="start" label="Integrations" />
           </Tabs>
         </Box>
 
@@ -118,7 +131,7 @@ export default function Settings() {
             </Box>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
               {(settings.serviceTypes || []).map((st, i) => (
-                <Box key={i} sx={{ px: 1.5, py: 0.75, borderRadius: 1.5, border: '1px solid', borderColor: st.isActive ? 'primary.main' : 'divider', bgcolor: st.isActive ? 'rgba(15,23,42,0.04)' : 'transparent', fontSize: '0.8125rem', fontWeight: 600, color: st.isActive ? 'primary.main' : 'text.muted' }}>
+                <Box key={i} sx={{ px: 1.5, py: 0.75, borderRadius: 1.5, border: '1px solid', borderColor: st.isActive ? 'primary.main' : 'divider', bgcolor: st.isActive ? '#edf5ff' : 'transparent', fontSize: '0.8125rem', fontWeight: 600, color: st.isActive ? 'primary.main' : 'text.muted' }}>
                   {st.name}
                 </Box>
               ))}
@@ -126,6 +139,12 @@ export default function Settings() {
                 <Typography variant="body2" color="text.secondary">{t('settings.noServiceTypes')}</Typography>
               )}
             </Box>
+          </CardContent>
+        )}
+
+        {tab === 2 && (
+          <CardContent sx={{ p: 3, bgcolor: 'background.default' }}>
+            <Integrations canEdit={canEdit} />
           </CardContent>
         )}
       </Card>

@@ -28,6 +28,7 @@ import { INSPECTION_CONDITIONS } from '../../../utils/jobCard';
 import type { JobCardStepProps } from '../stepProps';
 import type { MediaAttachment } from '../../../services/estimate/types';
 import MediaUploader from '../../../components/estimate/MediaUploader';
+import { WarningMark } from '../../../components/estimate/InspectionStatusIcon';
 import * as inspectionMediaService from '../../../services/jobCard/inspectionMediaService';
 
 const CONDITION_COLORS: Record<string, string> = {
@@ -136,7 +137,7 @@ export default function InspectionReportStep({ form, set, actions }: JobCardStep
 
           {attention > 0 && (
             <Typography variant="body2" color="warning.main" sx={{ mt: 1.5 }}>
-              ⚠ {attention} item{attention === 1 ? '' : 's'} need attention — quote the repairs in the next step.
+              <WarningMark />{attention} item{attention === 1 ? '' : 's'} need attention — quote the repairs in the next step.
             </Typography>
           )}
 

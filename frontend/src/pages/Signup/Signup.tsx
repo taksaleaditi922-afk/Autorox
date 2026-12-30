@@ -47,7 +47,7 @@ export default function Signup() {
     <Box
       sx={{
         minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center',
-        background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #0f172a 100%)', p: 2,
+        background: 'linear-gradient(160deg, #093761 0%, #075ca6 60%, #0870bd 100%)', p: 2,
       }}
     >
       <Card sx={{ maxWidth: 520, width: '100%', borderRadius: 3, boxShadow: '0 20px 60px rgba(0,0,0,0.3)' }} className="fade-in-up">
@@ -55,7 +55,7 @@ export default function Signup() {
           <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', mb: 3 }}>
             <Box sx={{
               width: 56, height: 56, borderRadius: 2.5, mb: 2,
-              background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
+              background: 'linear-gradient(135deg, #0870bd 0%, #07518e 100%)',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
             }}>
               <DirectionsCarIcon sx={{ fontSize: 28, color: 'white' }} />
