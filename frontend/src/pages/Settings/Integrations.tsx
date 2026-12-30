@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Alert, Box, Button, Card, CardContent, Chip, CircularProgress, Collapse, Dialog, DialogActions, DialogContent, DialogTitle,
@@ -14,6 +14,7 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ExpandLessIcon from '@mui/icons-material/ExpandLess';
 import VerifiedUserIcon from '@mui/icons-material/VerifiedUser';
+import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
 import api from '../../services/api';
 import Loader from '../../components/Loader';
 import { useAppDispatch } from '../../store/hooks';
@@ -105,6 +106,58 @@ function PreviewResult({ result }: { result: any }) {
           </TableBody>
         </Table>
       )}
+    </Box>
+  );
+}
+
+// --- WooCommerce how-to ------------------------------------------------------------
+
+function Steps({ items }: { items: ReactNode[] }) {
+  return (
+    <Box component="ol" sx={{ m: 0, pl: 2.5, '& li': { mb: 0.5 } }}>
+      {items.map((item, i) => <li key={i}><Typography variant="body2">{item}</Typography></li>)}
+    </Box>
+  );
+}
+
+/** Step-by-step help for connecting a WooCommerce store, shown inside the editor. */
+function WooGuide({ defaultOpen }: { defaultOpen: boolean }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 2, bgcolor: '#f7fafd', mb: 1.5 }}>
+      <Button fullWidth onClick={() => setOpen(!open)} startIcon={<HelpOutlineIcon />} endIcon={open ? <ExpandLessIcon /> : <ExpandMoreIcon />} sx={{ justifyContent: 'flex-start', px: 1.75, py: 1, '& .MuiButton-endIcon': { ml: 'auto' } }}>
+        How to connect
+      </Button>
+      <Collapse in={open}>
+        <Box sx={{ px: 2, pb: 2, display: 'grid', gap: 1.75 }}>
+          <Box>
+            <Typography variant="body2" fontWeight={700} sx={{ mb: 0.5 }}>Way 1: approve in WooCommerce (easiest)</Typography>
+            <Steps items={[
+              <>Enter the store link above and press <b>Save</b>.</>,
+              <>On the connection card, press <b>Approve in WooCommerce</b>.</>,
+              <>Log in to the store's WordPress admin if asked.</>,
+              <>Press <b>Approve</b>. You come back here and the first sync starts.</>,
+            ]} />
+          </Box>
+          <Box>
+            <Typography variant="body2" fontWeight={700} sx={{ mb: 0.5 }}>Way 2: make a key yourself and paste it</Typography>
+            <Steps items={[
+              <>In WordPress admin, open <b>WooCommerce → Settings → Advanced → REST API</b>.</>,
+              <>Press <b>Add key</b>. Description: <b>GarageBabu</b>. Permissions: <b>Read</b>.</>,
+              <>Press <b>Generate API key</b>.</>,
+              <>Copy the <b>Consumer key</b> (ck_…) and <b>Consumer secret</b> (cs_…) into the fields below, then <b>Save</b>. The secret is shown only once in WooCommerce.</>,
+            ]} />
+          </Box>
+          <Box>
+            <Typography variant="body2" fontWeight={700} sx={{ mb: 0.5 }}>Needed on the store</Typography>
+            <Typography variant="body2">The site opens with <b>https://</b>, and WordPress <b>Settings → Permalinks</b> is not set to <b>Plain</b>. GarageBabu only reads orders; it can't change anything in the store.</Typography>
+          </Box>
+          <Box>
+            <Typography variant="body2" fontWeight={700} sx={{ mb: 0.5 }}>To stop access later</Typography>
+            <Typography variant="body2">In <b>WooCommerce → Settings → Advanced → REST API</b>, press <b>Revoke</b> next to the GarageBabu key. Then disconnect it here. Bookings already imported stay.</Typography>
+          </Box>
+        </Box>
+      </Collapse>
     </Box>
   );
 }
@@ -337,8 +390,9 @@ function Editor({ apiBase, conn, kind, onClose, onSaved }: { apiBase: string; co
                 <Divider sx={{ my: 0.5 }} />
                 <Typography variant="body2" fontWeight={700} sx={{ mt: 1.5 }}>Read-only key</Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                  Easiest: save, then press <b>Approve in WooCommerce</b> on the connection. Or make a key yourself in WooCommerce → Settings → Advanced → REST API with <b>Read</b> permission and paste it here.
+                  Approve one in WooCommerce after saving, or paste a key you made with <b>Read</b> permission.
                 </Typography>
+                <WooGuide defaultOpen={!conn?.hasSecret} />
                 <Grid container spacing={2}>
                   <Grid item xs={12} md={6}><TextField fullWidth size="small" label="Consumer key (ck_…)" autoComplete="off" value={d.consumerKey} onChange={(e) => set({ consumerKey: e.target.value })} helperText={secretSaved} /></Grid>
                   <Grid item xs={12} md={6}><TextField fullWidth size="small" type="password" label="Consumer secret (cs_…)" autoComplete="new-password" value={d.consumerSecret} onChange={(e) => set({ consumerSecret: e.target.value })} /></Grid>

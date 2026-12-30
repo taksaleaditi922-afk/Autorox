@@ -13,7 +13,7 @@ const auditLogSchema = new mongoose.Schema(
     /** workshop: a workshop user acted; platform: platform staff; auth: sign-in & passwords; integration: a connected system. */
     scope: { type: String, enum: ['workshop', 'platform', 'auth', 'integration'], default: 'workshop' },
     actor: {
-      kind: { type: String, enum: ['user', 'integration', 'anonymous'], default: 'user' },
+      kind: { type: String, enum: ['user', 'integration', 'system', 'anonymous'], default: 'user' },
       userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
       name: { type: String, default: '' },
       email: { type: String, default: '' },
